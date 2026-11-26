@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.litematica;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import fi.dy.masa.litematica.data.DataManager;
 import fi.dy.masa.litematica.schematic.LitematicaSchematic;
 import fi.dy.masa.malilib.gui.button.ButtonGeneric;
@@ -162,7 +163,7 @@ final class QuickLitematicaTargetContainerScreen extends QuickLitematicaMaterial
     @Override
     public boolean materialMouseClicked(int x, int y, int button) {
         int slot = this.slotAt(x, y);
-        if (button != 0 || slot < 0) {
+        if (button != InputConstants.MOUSE_BUTTON_LEFT || slot < 0) {
             return super.materialMouseClicked(x, y, button);
         }
 
