@@ -43,6 +43,17 @@ class QuickContainerWarehouseSupplyTest {
     }
 
     @Test
+    void successfulDeliveryDoesNotThrottleTheNextContainer() {
+        // 旧写法无论成败都记 now ⇒ 下一只同类容器落在 40 tick 冷却里，用上轮余料硬填成 23 个。
+        long afterSuccess = QuickContainerWarehouseSupply.finishTick(true, 1000L);
+        long afterFailure = QuickContainerWarehouseSupply.finishTick(false, 1000L);
+        assertThat(afterSuccess).isEqualTo(Long.MIN_VALUE);
+        assertThat(afterFailure).isEqualTo(1000L);
+        assertThat(QuickContainerWarehouseSupply.isCoolingDown(1001L, afterSuccess)).isFalse();
+        assertThat(QuickContainerWarehouseSupply.isCoolingDown(1001L, afterFailure)).isTrue();
+    }
+
+    @Test
     void disabledSwitchNeverTouchesTheWarehouse() {
         var config = QuickCraftConfigs.ProjectionTools.USE_VOID_WAREHOUSE_FOR_CONTAINER_FILL;
         boolean previous = config.getBooleanValue();

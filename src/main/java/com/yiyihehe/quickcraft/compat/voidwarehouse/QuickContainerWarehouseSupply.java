@@ -48,7 +48,8 @@ public final class QuickContainerWarehouseSupply {
     private static Constructor<? extends CustomPayload> requestConstructor;
     private static int nextNonce = 1;
     private static Supply active;
-    private static long lastFinishedTick = Long.MIN_VALUE;
+    /** 只在「一轮里一件都没要到」时才记时间；成功到货后必须允许下一跳继续要货。 */
+    private static long lastFailedTick = Long.MIN_VALUE;
 
     private QuickContainerWarehouseSupply() {}
 
@@ -124,7 +125,7 @@ public final class QuickContainerWarehouseSupply {
         }
         if (active == null) {
             // 刚结束的一轮不要立刻重发，避免连续填充里「仓库没货」变成每秒十几次空请求。
-            if (isCoolingDown(now, lastFinishedTick)) {
+            if (isCoolingDown(now, lastFailedTick)) {
                 return Result.READY;
             }
             active = new Supply(ids, now);
@@ -132,13 +133,13 @@ public final class QuickContainerWarehouseSupply {
         }
 
         if (now - active.startTick >= TOTAL_TIMEOUT_TICKS) {
+            lastFailedTick = finishTick(active.delivered > 0, now);
             active = null;
-            lastFinishedTick = now;
             return Result.READY;
         }
         if (active.nextIndex >= active.ids.size()) {
+            lastFailedTick = finishTick(active.delivered > 0, now);
             active = null;
-            lastFinishedTick = now;
             return Result.READY;
         }
         QuickContainerWarehouseReturn.markActivity(now);
@@ -149,6 +150,7 @@ public final class QuickContainerWarehouseSupply {
             if (held > active.baseline) {
                 // 到货：下一件继续要；全部要完才放行填充。
                 QuickContainerWarehouseReturn.noteDelivery(id, held - active.baseline, active.baseline, now);
+                active.delivered++;
                 active.nextIndex++;
                 active.requestTick = 0L;
                 return Result.WAIT;
@@ -170,18 +172,27 @@ public final class QuickContainerWarehouseSupply {
             active.requestTick = now;
         } catch (ReflectiveOperationException | RuntimeException exception) {
             active = null;
-            lastFinishedTick = now;
+            lastFailedTick = now;
             return Result.READY;
         }
         return Result.WAIT;
     }
 
     /**
+     * 一轮补料结束后冷却从什么时候算：🔴 只有「一件都没要到」才冷却。
+     * 成功到货后必须把冷却清掉，否则连续填充指向下一个同类容器时会用上一轮剩余的那点存货硬填，
+     * 出现「第一个格子只填了 23 个」这种少填。
+     */
+    public static long finishTick(boolean delivered, long now) {
+        return delivered ? Long.MIN_VALUE : now;
+    }
+
+    /**
      * 冷却判断单独抽出来：🔴 初值是 {@link Long#MIN_VALUE}，直接做 {@code now - last} 会溢出成负数，
      * 导致「永远在冷却」而一次请求都不发。必须先判初值再相减。
      */
-    public static boolean isCoolingDown(long now, long lastFinishedTick) {
-        return lastFinishedTick != Long.MIN_VALUE && now - lastFinishedTick < SUPPLY_COOLDOWN_TICKS;
+    public static boolean isCoolingDown(long now, long lastFailedTick) {
+        return lastFailedTick != Long.MIN_VALUE && now - lastFailedTick < SUPPLY_COOLDOWN_TICKS;
     }
 
     /** 放弃当前补料阶段（切换世界、取消填充时调用）。 */
@@ -228,6 +239,7 @@ public final class QuickContainerWarehouseSupply {
         private int nextIndex;
         private long requestTick;
         private int baseline;
+        private int delivered;
 
         private Supply(List<String> ids, long startTick) {
             this.ids = ids;
