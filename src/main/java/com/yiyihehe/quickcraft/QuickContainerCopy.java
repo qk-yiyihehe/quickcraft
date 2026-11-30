@@ -4,6 +4,7 @@ import static com.yiyihehe.quickcraft.QuickContainerCopySources.*;
 
 import com.yiyihehe.quickcraft.compat.QuickLargeBarrel;
 import com.yiyihehe.quickcraft.compat.QuickShulkerConnection;
+import com.yiyihehe.quickcraft.compat.voidwarehouse.QuickContainerWarehouseSupply;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.litematica.QuickLitematicaContainerAutofill;
 import com.yiyihehe.quickcraft.litematica.QuickLitematicaContainerVerifier;
@@ -495,6 +496,14 @@ public final class QuickContainerCopy implements ClientModInitializer {
                     true,
                     Text.translatable("quickcraft.message.container_copy.template_type_mismatch")
             );
+            return;
+        }
+
+        if (QuickContainerWarehouseSupply.ensure(
+                client,
+                warehouseDeficits(handler, continuousTask.template.recordedTemplate().slotTemplates)
+        ) == QuickContainerWarehouseSupply.Result.WAIT) {
+            // 仓库还在到货，本 tick 不填充；连续填充任务与开着的容器都保持原样。
             return;
         }
 
@@ -1174,6 +1183,19 @@ public final class QuickContainerCopy implements ClientModInitializer {
             return;
         }
 
+        if (QuickContainerWarehouseSupply.ensure(
+                client,
+                warehouseDeficits(handler, recordedTemplate.slotTemplates)
+        ) == QuickContainerWarehouseSupply.Result.WAIT) {
+            // 还差仓库到货：把这次待处理状态原样放回，下一 tick 重新判定。
+            pendingAction = action;
+            pendingContainerType = type;
+            pendingFillTarget = fillTarget;
+            pendingFillStatus = fillStatus;
+            pendingTicks = 0;
+            return;
+        }
+
         if (barrelPair != null) {
             if (fillStatus == null) {
                 fillStatus = QuickContainerFillStatus.begin(client, fillTarget);
@@ -1229,6 +1251,27 @@ public final class QuickContainerCopy implements ClientModInitializer {
 
         recordedTemplate = new RecordedContainerTemplate(type, templates, disabledStates);
         sendStatusMessage(client, Text.translatable("quickcraft.message.container_copy.recorded", type.displayName()));
+    }
+
+    /**
+     * 只把「目标容器里还缺的那一类物品」交给仓库补料阶段，避免容器里已经够的格子也去仓库要货。
+     * 这里只算缺口，真正填多少仍由后续原逻辑按实时库存决定。
+     */
+    public static List<ItemStack> warehouseDeficits(ScreenHandler handler, List<ItemStack> templates) {
+        List<ItemStack> deficits = new ArrayList<>();
+        List<Integer> slotIds = getContainerSlotIds(handler);
+        for (int i = 0; i < slotIds.size() && i < templates.size(); i++) {
+            ItemStack template = templates.get(i);
+            if (template.isEmpty()) {
+                continue;
+            }
+            ItemStack current = handler.getSlot(slotIds.get(i)).getStack();
+            int have = ItemStack.areItemsAndComponentsEqual(current, template) ? current.getCount() : 0;
+            if (template.getCount() > have) {
+                deficits.add(template);
+            }
+        }
+        return deficits;
     }
 
     private FillResult applyTemplate(
