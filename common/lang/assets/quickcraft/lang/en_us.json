@@ -453,6 +453,7 @@
   "quickcraft.label.container_tool_mode.quick_fill": "Quick Fill",
   "quickcraft.message.container_tool_mode.changed": "Container Tool Mode: %s",
   "quickcraft.message.separator": ", ",
+  "quickcraft.message.warehouse_return_done": "Leftovers returned to the warehouse: %s",
   "quickcraft.button.container_lock.tooltip": "Lock or unlock the entire container",
   "quickcraft.action.sort": "Sort",
   "quickcraft.message.sort.incomplete": "Sorting incomplete; put down the carried item manually",

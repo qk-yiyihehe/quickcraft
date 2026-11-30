@@ -453,6 +453,7 @@
   "quickcraft.label.container_tool_mode.quick_fill": "一键填充",
   "quickcraft.message.container_tool_mode.changed": "容器辅助工具模式：%s",
   "quickcraft.message.separator": "，",
+  "quickcraft.message.warehouse_return_done": "余料已退回仓库：%s",
   "quickcraft.button.container_lock.tooltip": "锁定/解锁整个容器",
   "quickcraft.action.sort": "整理",
   "quickcraft.message.sort.incomplete": "整理未完成，请手动放下光标上的物品",

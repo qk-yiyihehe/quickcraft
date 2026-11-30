@@ -5,6 +5,7 @@ import com.yiyihehe.quickcraft.compat.voidwarehouse.QuickContainerWarehouseRetur
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -40,6 +41,23 @@ class QuickContainerWarehouseReturnTest {
                 .extracting(Slot::index)
                 .containsExactly(1);
         assertThat(QuickContainerWarehouseReturn.plan(budget, List.of(mixed.getFirst()))).isEmpty();
+    }
+
+    @Test
+    void returnListCountsDownRemainingAndCapsAtFourKinds() {
+        Map<String, Integer> settled = new LinkedHashMap<>();
+        settled.put("quickcraft:a", 64);
+        settled.put("quickcraft:b", 64);
+        settled.put("quickcraft:c", 64);
+        settled.put("quickcraft:d", 64);
+        settled.put("quickcraft:e", 64);
+
+        // 实收只有 70 件：按批次数到 70 就停，不能把整格 64×5 都念出来。
+        assertThat(QuickContainerWarehouseReturn.returnList(settled, 70).getString())
+                .isEqualTo("quickcraft:a ×64、quickcraft:b ×6");
+        // 超过 4 种就和 neko-client 一样省略，动作栏塞不下。
+        assertThat(QuickContainerWarehouseReturn.returnList(settled, 500).getString())
+                .isEqualTo("quickcraft:a ×64、quickcraft:b ×64、quickcraft:c ×64、quickcraft:d ×64…");
     }
 
     @Test

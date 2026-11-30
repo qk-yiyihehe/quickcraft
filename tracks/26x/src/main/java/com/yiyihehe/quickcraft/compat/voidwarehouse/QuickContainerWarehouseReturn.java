@@ -9,6 +9,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
@@ -22,6 +24,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 
 /**
  * 容器填充完成后，把仓库发来 yet 没用完的余料退回虚空仓库。
@@ -51,6 +54,12 @@ public final class QuickContainerWarehouseReturn {
     private static final int COOLDOWN_TICKS = 20;
     private static final int REJECT_BACKOFF_TICKS = 200;
     private static final int MAX_ATTEMPTS = 6;
+    /** 与 neko-client {@code WarehouseText} 同一套提示配色：前缀亮金、正文浅灰、关键词亮绿。 */
+    private static final int PREFIX_RGB = 0xFFD700;
+    private static final int BODY_RGB = 0xAAAAAA;
+    private static final int KEY_RGB = 0x55FF55;
+    private static final String PREFIX_ZH = "[虚空仓库] ";
+    private static final String PREFIX_EN = "[Void Warehouse] ";
 
     private static boolean initialized;
     private static Constructor<? extends CustomPacketPayload> requestConstructor;
@@ -175,6 +184,61 @@ public final class QuickContainerWarehouseReturn {
         return lastActivityTick == Long.MIN_VALUE || now - lastActivityTick >= IDLE_TICKS;
     }
 
+    /** 退成功就在动作栏说一句：退了什么、各多少（照抄 neko-client 的口径，最多 4 种）。 */
+    public static MutableComponent returnList(Map<String, Integer> settled, int returned) {
+        MutableComponent list = Component.literal("");
+        int shown = 0;
+        int remaining = returned;
+        for (Map.Entry<String, Integer> entry : settled.entrySet()) {
+            if (remaining <= 0) {
+                break;
+            }
+            if (shown >= 4) {
+                list.append(Component.literal("…"));
+                break;
+            }
+            int count = Math.min(entry.getValue() == null ? 0 : entry.getValue(), remaining);
+            if (count <= 0) {
+                continue;
+            }
+            if (shown > 0) {
+                list.append(Component.literal("、"));
+            }
+            list.append(Component.literal(nameOf(entry.getKey()) + " ×" + count).withStyle(
+                    style -> style.withColor(KEY_RGB).withItalic(false).withBold(false)));
+            remaining -= count;
+            shown++;
+        }
+        return list;
+    }
+
+    private static void announce(Minecraft client, Map<String, Integer> settled, int returned) {
+        if (client == null || client.player == null || settled.isEmpty() || returned <= 0) {
+            return;
+        }
+        try {
+            String code = client.options.languageCode;
+            boolean english = code != null && code.toLowerCase(Locale.ROOT).startsWith("en");
+            MutableComponent message = Component.literal(english ? PREFIX_EN : PREFIX_ZH).withStyle(
+                            style -> style.withColor(PREFIX_RGB).withItalic(false).withBold(false))
+                    .append(Component.translatable("quickcraft.message.warehouse_return_done",
+                            returnList(settled, returned)).withStyle(
+                            style -> style.withColor(BODY_RGB).withItalic(false).withBold(false)));
+            client.player.sendOverlayMessage(message);
+        } catch (RuntimeException ignored) {
+            // 提示是附带的：拼文本出任何问题都只吞掉，绝不能影响「东西已经退回仓库了」这件事。
+        }
+    }
+
+    /** 物品 id → 可读名字；解析不出来就退回 id 本身（绝不留空）。 */
+    private static String nameOf(String itemId) {
+        Identifier key = itemId == null ? null : Identifier.tryParse(itemId);
+        if (key == null || !BuiltInRegistries.ITEM.containsKey(key)) {
+            return itemId == null ? "?" : itemId;
+        }
+        return new ItemStack(BuiltInRegistries.ITEM.getValue(key)).getHoverName().getString();
+    }
+
     public static void clear() {
         BASELINE.clear();
         owed = new LinkedHashMap<>();
@@ -238,6 +302,11 @@ public final class QuickContainerWarehouseReturn {
                 }
             }
             owed = next;
+            int returned = 0;
+            for (int count : settled.values()) {
+                returned += count;
+            }
+            announce(client, settled, returned);
         }
         if (remaining.isEmpty() || now - flight.sentAt() >= ACK_TIMEOUT_TICKS) {
             inFlight = null;
