@@ -144,12 +144,14 @@ public final class QuickContainerWarehouseSupply {
             lastFinishedTick = now;
             return Result.READY;
         }
+        QuickContainerWarehouseReturn.markActivity(now);
 
         String id = active.ids.get(active.nextIndex);
         if (active.requestTick > 0L) {
             int held = countHeld(client, id);
             if (held > active.baseline) {
                 // 到货：下一件继续要；全部要完才放行填充。
+                QuickContainerWarehouseReturn.noteDelivery(id, held - active.baseline, active.baseline, now);
                 active.nextIndex++;
                 active.requestTick = 0L;
                 return Result.WAIT;
@@ -164,6 +166,7 @@ public final class QuickContainerWarehouseSupply {
         }
 
         active.baseline = countHeld(client, id);
+        QuickContainerWarehouseReturn.noteBeforeRequest(id, active.baseline);
         try {
             CustomPacketPayload payload = requestConstructor.newInstance(nextNonce++, List.of(id));
             ClientPlayNetworking.send(payload);

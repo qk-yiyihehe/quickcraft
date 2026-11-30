@@ -827,7 +827,7 @@
   "quickcraft.config.projection_tools.comment.useVoidWarehouseMaterials": "§6功能：§r把虚空仓库库存计入投影与容器材料的已有数量。\n§c警告：§r客户端与服务端都需安装 Carpet Neko Addition。\n§c警告：§r服务端还需开启 voidWarehouse 与 voidWarehouseRestock 规则。\n§7说明：§r只查询库存，不移动物品；缺失数量仍按实际缺口显示。",
   "quickcraft.config.projection_tools.name.useVoidWarehouseForContainerFill": "容器填充优先用虚空仓库",
   "quickcraft.config.projection_tools.prettyName.useVoidWarehouseForContainerFill": "容器填充优先用虚空仓库",
-  "quickcraft.config.projection_tools.comment.useVoidWarehouseForContainerFill": "§6功能：§r投影容器填充、录制模板填充与连续填充优先从虚空仓库取料，到货后再按模板摆放。\n§c警告：§r客户端与服务端都需安装 Carpet Neko Addition，且服务端开启 voidWarehouse 与 voidWarehouseRestock 规则。\n§7说明：§r仓库无货、规则关闭或超时才退回背包；仓库不足时按实际到货数量填充，缺口仍会提示。\n§7说明：§r开关关闭时完全保持原有取料行为。",
+  "quickcraft.config.projection_tools.comment.useVoidWarehouseForContainerFill": "§6功能：§r投影容器填充、录制模板填充与连续填充优先从虚空仓库取料，到货后再按模板摆放；填完后把没用完的余料自动退回仓库。\n§c警告：§r客户端与服务端都需安装 Carpet Neko Addition，且服务端开启 voidWarehouse 与 voidWarehouseRestock 规则。\n§7说明：§r仓库无货、规则关闭或超时才退回背包；仓库不足时按实际到货数量填充，缺口仍会提示。\n§7说明：§r余料只退「整格都被仓库账本覆盖」的堆叠，绝不会把玩家自己的存货退走；开关关闭时完全保持原有行为。",
   "quickcraft.config.projection_tools.name.enableLitematicaListPagination": "显示材料列表分页按钮",
   "quickcraft.config.projection_tools.prettyName.enableLitematicaListPagination": "显示材料列表分页按钮",
   "quickcraft.config.projection_tools.comment.enableLitematicaListPagination": "§6功能：§r为材料列表、容器详情和验证结果启用分页显示。\n§e操作：§r用左右按钮或鼠标 §b滚轮§r 翻页。",

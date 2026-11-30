@@ -4,6 +4,7 @@ import static com.yiyihehe.quickcraft.QuickContainerCopySources.*;
 
 import com.yiyihehe.quickcraft.compat.QuickLargeBarrel;
 import com.yiyihehe.quickcraft.compat.QuickShulkerConnection;
+import com.yiyihehe.quickcraft.compat.voidwarehouse.QuickContainerWarehouseReturn;
 import com.yiyihehe.quickcraft.compat.voidwarehouse.QuickContainerWarehouseSupply;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.litematica.QuickLitematicaContainerAutofill;
@@ -94,6 +95,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
         QuickContainerFillStatus.initialize();
         QuickContainerToolModeHud.initialize();
+        QuickContainerWarehouseReturn.initialize();
     }
 
     public static boolean handleRecordHotkey(MinecraftClient client) {
@@ -188,6 +190,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
     }
 
     private void onClientTick(MinecraftClient client) {
+        QuickContainerWarehouseReturn.tick(client);
         processPendingStashRecovery(client);
         if (!QuickCraftConfigs.isQuickContainerCopyEnabled() && !QuickCraftConfigs
                 .isLitematicaContainerAutofillEnabled()) {
@@ -1281,6 +1284,9 @@ public final class QuickContainerCopy implements ClientModInitializer {
             boolean showMessages,
             TargetInteraction operationTarget
     ) {
+        if (client.world != null) {
+            QuickContainerWarehouseReturn.markActivity(client.world.getTime());
+        }
         List<Text> missingMessages = new ArrayList<>();
         List<Text> blockedMessages = new ArrayList<>();
         List<MissingDemand> missingDemands = new ArrayList<>();
