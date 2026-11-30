@@ -22,6 +22,14 @@ class QuickContainerWarehouseReturnTest {
     }
 
     @Test
+    void uninitialisedActivityNeverBlocksTheFirstReturn() {
+        // 旧写法 now - Long.MIN_VALUE 溢出为负数 ⇒ 永远不认为已静置 ⇒ 一件都不退。
+        assertThat(QuickContainerWarehouseReturn.idleReached(1000L, Long.MIN_VALUE)).isTrue();
+        assertThat(QuickContainerWarehouseReturn.idleReached(1059L, 1000L)).isFalse();
+        assertThat(QuickContainerWarehouseReturn.idleReached(1060L, 1000L)).isTrue();
+    }
+
+    @Test
     void onlyWholeStacksCoveredByTheLedgerArePicked() {
         Map<String, Integer> budget = Map.of("minecraft:stone", 40);
         List<Slot> mixed = List.of(

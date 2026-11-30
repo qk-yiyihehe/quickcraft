@@ -35,6 +35,14 @@ class QuickContainerWarehouseSupplyTest {
     }
 
     @Test
+    void uninitialisedCooldownNeverBlocksTheFirstRequest() {
+        // 旧写法 now - Long.MIN_VALUE 溢出为负数 ⇒ 永远返回 true ⇒ 一次货都不取。
+        assertThat(QuickContainerWarehouseSupply.isCoolingDown(1000L, Long.MIN_VALUE)).isFalse();
+        assertThat(QuickContainerWarehouseSupply.isCoolingDown(1039L, 1000L)).isTrue();
+        assertThat(QuickContainerWarehouseSupply.isCoolingDown(1040L, 1000L)).isFalse();
+    }
+
+    @Test
     void disabledSwitchNeverTouchesTheWarehouse() {
         var config = QuickCraftConfigs.ProjectionTools.USE_VOID_WAREHOUSE_FOR_CONTAINER_FILL;
         boolean previous = config.getBooleanValue();

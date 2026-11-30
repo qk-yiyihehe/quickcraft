@@ -140,7 +140,7 @@ public final class QuickContainerWarehouseReturn {
             poll(client, now);
             return;
         }
-        if (now < blockedUntilTick || now - lastActivityTick < IDLE_TICKS) {
+        if (now < blockedUntilTick || !idleReached(now, lastActivityTick)) {
             return;
         }
         if (QuickClientScreenAccess.currentScreen(client) instanceof AbstractContainerScreen<?>) {
@@ -165,6 +165,14 @@ public final class QuickContainerWarehouseReturn {
             return;
         }
         send(slots, now);
+    }
+
+    /**
+     * 🔴 初值是 {@link Long#MIN_VALUE}，直接相减会溢出成负数，使「静置等待」永远不满足。
+     * 没活动记录时视为已经静置足够久。
+     */
+    public static boolean idleReached(long now, long lastActivityTick) {
+        return lastActivityTick == Long.MIN_VALUE || now - lastActivityTick >= IDLE_TICKS;
     }
 
     public static void clear() {

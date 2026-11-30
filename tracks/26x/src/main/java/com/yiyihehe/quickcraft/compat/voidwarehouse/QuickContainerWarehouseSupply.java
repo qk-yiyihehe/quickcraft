@@ -127,7 +127,7 @@ public final class QuickContainerWarehouseSupply {
         }
         if (active == null) {
             // 刚结束的一轮不要立刻重发，避免连续填充里「仓库没货」变成每秒十几次空请求。
-            if (now - lastFinishedTick < SUPPLY_COOLDOWN_TICKS) {
+            if (isCoolingDown(now, lastFinishedTick)) {
                 return Result.READY;
             }
             active = new Supply(ids, now);
@@ -177,6 +177,14 @@ public final class QuickContainerWarehouseSupply {
             return Result.READY;
         }
         return Result.WAIT;
+    }
+
+    /**
+     * 冷却判断单独抽出来：🔴 初值是 {@link Long#MIN_VALUE}，直接做 {@code now - last} 会溢出成负数，
+     * 导致「永远在冷却」而一次请求都不发。必须先判初值再相减。
+     */
+    public static boolean isCoolingDown(long now, long lastFinishedTick) {
+        return lastFinishedTick != Long.MIN_VALUE && now - lastFinishedTick < SUPPLY_COOLDOWN_TICKS;
     }
 
     /** 放弃当前补料阶段（切换世界、取消填充时调用）。 */
