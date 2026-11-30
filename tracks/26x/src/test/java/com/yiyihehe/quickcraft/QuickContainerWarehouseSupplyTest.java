@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -40,6 +41,24 @@ class QuickContainerWarehouseSupplyTest {
         assertThat(QuickContainerWarehouseSupply.isCoolingDown(1000L, Long.MIN_VALUE)).isFalse();
         assertThat(QuickContainerWarehouseSupply.isCoolingDown(1039L, 1000L)).isTrue();
         assertThat(QuickContainerWarehouseSupply.isCoolingDown(1040L, 1000L)).isFalse();
+    }
+
+    @Test
+    void alreadyHeldItemsAreNotRequestedAgain() {
+        List<String> candidates = List.of("minecraft:stone", "minecraft:dirt");
+        // 模板 64 个石头，容器里已有 41 ⇒ 本轮真正缺口 23；第二种还差 4 个。
+        Map<String, Integer> need = Map.of("minecraft:stone", 23, "minecraft:dirt", 4);
+        // 上一轮余料 23/63：两种都盖得住缺口，一次都不该再要。
+        assertThat(QuickContainerWarehouseSupply.wantedIds(
+                candidates, need, Map.of("minecraft:stone", 23, "minecraft:dirt", 63))).isEmpty();
+        // 石头只剩 5 个、土只剩 2 个 ⇒ 两种都要取。
+        assertThat(QuickContainerWarehouseSupply.wantedIds(
+                candidates, need, Map.of("minecraft:stone", 5, "minecraft:dirt", 2)))
+                .containsExactly("minecraft:stone", "minecraft:dirt");
+        // 🔴 用户实测场景：第一种背包已有 70 个够用，只有第二种缺 ⇒ 只取第二种，不能各取一组。
+        assertThat(QuickContainerWarehouseSupply.wantedIds(
+                candidates, need, Map.of("minecraft:stone", 70, "minecraft:dirt", 2)))
+                .containsExactly("minecraft:dirt");
     }
 
     @Test

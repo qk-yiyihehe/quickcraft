@@ -16,8 +16,10 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Constructor;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -119,7 +121,7 @@ public final class QuickContainerWarehouseSupply {
         long now = client.level.getGameTime();
         List<String> ids = candidates(templates);
         // 目标换了 / 上次填充被取消：旧队列不能再串到这一次。
-        if (active != null && !active.ids.equals(ids)) {
+        if (active != null && !active.signature.equals(ids)) {
             active = null;
         }
         if (ids.isEmpty()) {
@@ -127,11 +129,21 @@ public final class QuickContainerWarehouseSupply {
             return Result.READY;
         }
         if (active == null) {
+            // 背包里已经够的品类不再去仓库重复要整组（服务端一次固定给一组，不能按需取）。
+            Map<String, Integer> need = needByItem(templates);
+            Map<String, Integer> held = new HashMap<>();
+            for (String id : ids) {
+                held.put(id, countHeld(client, id));
+            }
+            List<String> wanted = wantedIds(ids, need, held);
+            if (wanted.isEmpty()) {
+                return Result.READY;
+            }
             // 刚结束的一轮不要立刻重发，避免连续填充里「仓库没货」变成每秒十几次空请求。
             if (isCoolingDown(now, lastFailedTick)) {
                 return Result.READY;
             }
-            active = new Supply(ids, now);
+            active = new Supply(ids, wanted, now);
             return Result.WAIT;
         }
 
@@ -182,6 +194,37 @@ public final class QuickContainerWarehouseSupply {
     }
 
     /**
+     * 按物品 id 汇总容器缺口。{@code templates} 里一格一项，同种物品要累加。
+     */
+    private static Map<String, Integer> needByItem(List<ItemStack> templates) {
+        Map<String, Integer> need = new HashMap<>();
+        for (ItemStack stack : templates) {
+            if (stack.isEmpty()) {
+                continue;
+            }
+            need.merge(itemId(stack), stack.getCount(), Integer::sum);
+        }
+        return need;
+    }
+
+    /**
+     * 🔴 只有「背包持有量小于本轮缺口」的品类才向仓库要货。
+     * 服务端一次固定发一组，哪怕只差 4 个也会拿 64 个；背包已有余料时必须先用掉。
+     */
+    public static List<String> wantedIds(List<String> candidates, Map<String, Integer> need,
+                                         Map<String, Integer> held) {
+        List<String> wanted = new ArrayList<>();
+        for (String id : candidates) {
+            int have = held.getOrDefault(id, 0);
+            int required = need.getOrDefault(id, 0);
+            if (have < required) {
+                wanted.add(id);
+            }
+        }
+        return wanted;
+    }
+
+    /**
      * 一轮补料结束后冷却从什么时候算：🔴 只有「一件都没要到」才冷却。
      * 成功到货后必须把冷却清掉，否则连续填充指向下一个同类容器时会用上一轮剩余的那点存货硬填，
      * 出现「第一个格子只填了 23 个」这种少填。
@@ -203,13 +246,17 @@ public final class QuickContainerWarehouseSupply {
         active = null;
     }
 
+    private static String itemId(ItemStack stack) {
+        return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+    }
+
     private static List<String> candidates(List<ItemStack> templates) {
         Set<String> ids = new LinkedHashSet<>();
         for (ItemStack stack : templates) {
             if (stack.isEmpty()) {
                 continue;
             }
-            String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+            String id = itemId(stack);
             // 服务端明确拒绝潜影盒，别为它白等一轮超时。
             if (!id.isEmpty() && !id.contains("shulker_box")) {
                 ids.add(id);
@@ -237,6 +284,9 @@ public final class QuickContainerWarehouseSupply {
     }
 
     private static final class Supply {
+        /** 目标指纹：整组缺口品类，用来判断玩家是否换了容器。 */
+        private final List<String> signature;
+        /** 真正要请求的品类：已扣掉背包现有量。 */
         private final List<String> ids;
         private final long startTick;
         private int nextIndex;
@@ -244,8 +294,9 @@ public final class QuickContainerWarehouseSupply {
         private int baseline;
         private int delivered;
 
-        private Supply(List<String> ids, long startTick) {
-            this.ids = ids;
+        private Supply(List<String> signature, List<String> wanted, long startTick) {
+            this.signature = signature;
+            this.ids = wanted;
             this.startTick = startTick;
         }
     }
