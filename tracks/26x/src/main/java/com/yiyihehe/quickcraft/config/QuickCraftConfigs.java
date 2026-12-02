@@ -1159,6 +1159,7 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 ProjectionTools.SHOW_LITEMATICA_MATERIAL_REPLACEMENTS,
                 ProjectionTools.INCLUDE_ENDER_CHEST_IN_MATERIAL_HUD,
                 ProjectionTools.USE_VOID_WAREHOUSE_MATERIALS,
+                ProjectionTools.USE_VOID_WAREHOUSE_FOR_CONTAINER_FILL,
                 ProjectionTools.PERSIST_PROJECTION_FEATURES,
                 ProjectionTools.PERSIST_SCHEMATIC_VERIFIER,
                 ProjectionTools.ENABLE_AUTO_COLLECT_MATERIALS,
@@ -1188,8 +1189,9 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 Hotkeys.TOGGLE_CONTAINER_TOOL_MODE,
                 Hotkeys.CREATIVE_PACKING
         ).stream().filter(
-                hotkey -> hotkey != ProjectionTools.USE_VOID_WAREHOUSE_MATERIALS
-                        || QuickCraft.isVoidWarehouseModLoaded()
+                hotkey -> QuickCraft.isVoidWarehouseModLoaded()
+                        || (hotkey != ProjectionTools.USE_VOID_WAREHOUSE_MATERIALS
+                        && hotkey != ProjectionTools.USE_VOID_WAREHOUSE_FOR_CONTAINER_FILL)
         ).toList();
     }
 
@@ -1241,6 +1243,7 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 ProjectionTools.SHOW_LITEMATICA_MATERIAL_REPLACEMENTS,
                 ProjectionTools.INCLUDE_ENDER_CHEST_IN_MATERIAL_HUD,
                 ProjectionTools.USE_VOID_WAREHOUSE_MATERIALS,
+                ProjectionTools.USE_VOID_WAREHOUSE_FOR_CONTAINER_FILL,
                 ProjectionTools.PERSIST_PROJECTION_FEATURES,
                 ProjectionTools.PERSIST_SCHEMATIC_VERIFIER,
                 ProjectionTools.ENABLE_AUTO_COLLECT_MATERIALS,

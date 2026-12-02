@@ -79,6 +79,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
     private static boolean lastUseDown;
     private static boolean lastContinuousFillDown;
     private static int pendingTicks;
+    private static AbstractContainerMenu pendingWarehouseMenu;
     private static PendingAction pendingAction = PendingAction.NONE;
     private static SupportedContainerType pendingContainerType;
     private static HitResult pendingFillTarget;
@@ -96,7 +97,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
         QuickContainerFillStatus.initialize();
         QuickContainerToolModeHud.initialize();
-        QuickContainerWarehouseReturn.initialize();
+        QuickContainerWarehouseSupply.initialize();
     }
 
     public static boolean handleRecordHotkey(Minecraft client) {
@@ -121,6 +122,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
         QuickContainerFillStatus.stop(client, pendingFillStatus, false);
         pendingFillTarget = hitResult;
         pendingFillStatus = null;
+        pendingWarehouseMenu = null;
         pendingTicks = 0;
         if (hitResult instanceof BlockHitResult blockHitResult) {
             client.gameMode.useItemOn(client.player, InteractionHand.MAIN_HAND, blockHitResult);
@@ -199,7 +201,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
     }
 
     private void onClientTick(Minecraft client) {
-        QuickContainerWarehouseReturn.tick(client);
+        QuickContainerWarehouseSupply.tick(client);
         processPendingStashRecovery(client);
         if (!QuickCraftConfigs.isQuickContainerCopyEnabled() && !QuickCraftConfigs
                 .isLitematicaContainerAutofillEnabled()) {
@@ -210,6 +212,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
             QuickContainerFillStatus.stop(client, pendingFillStatus, true);
             pendingFillTarget = null;
             pendingFillStatus = null;
+            pendingWarehouseMenu = null;
             pendingTicks = 0;
             stopContinuousTask(client, false, null);
             return;
@@ -297,6 +300,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
         QuickContainerFillStatus.stop(client, pendingFillStatus, false);
         pendingFillTarget = null;
         pendingFillStatus = null;
+        pendingWarehouseMenu = null;
         pendingTicks = 0;
         suppressedContinuousTarget = null;
         ContinuousTemplate initialTemplate = template != null ? template : largeBarrelTemplate;
@@ -494,6 +498,10 @@ public final class QuickContainerCopy implements ClientModInitializer {
         }
 
         AbstractContainerMenu handler = getOpenHandledContainer(client);
+        if (continuousTask.warehouseMenu != null && continuousTask.warehouseMenu != handler) {
+            stopContinuousTask(client, false, null);
+            return;
+        }
         if (handler == null) {
             continuousTask.stage = ContinuousStage.OPEN_TARGET;
             return;
@@ -508,14 +516,6 @@ public final class QuickContainerCopy implements ClientModInitializer {
             return;
         }
 
-        if (QuickContainerWarehouseSupply.ensure(
-                client,
-                warehouseDeficits(handler, continuousTask.template.recordedTemplate().slotTemplates)
-        ) == QuickContainerWarehouseSupply.Result.WAIT) {
-            // 仓库还在到货，本 tick 不填充；连续填充任务与开着的容器都保持原样。
-            return;
-        }
-
         List<Integer> containerSlotIds = getContainerSlotIds(handler);
         if (continuousTask.temporaryStash != null && countEmptyPlayerStorageSlots(handler) > 0
                 && !restoreTemporaryContainerStash(handler, containerSlotIds, client)) {
@@ -526,6 +526,16 @@ public final class QuickContainerCopy implements ClientModInitializer {
             );
             return;
         }
+
+        if (QuickContainerWarehouseSupply.ensure(
+                client,
+                handler,
+                continuousTask.template.recordedTemplate().slotTemplates
+        ) == QuickContainerWarehouseSupply.Result.WAIT) {
+            continuousTask.warehouseMenu = handler;
+            return;
+        }
+        continuousTask.warehouseMenu = null;
 
         RecordedContainerTemplate previousTemplate = recordedTemplate;
         boolean previousQuickShulkerSources = allowQuickShulkerSources;
@@ -1125,6 +1135,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
                 pendingAction = PendingAction.APPLY;
                 pendingContainerType = type;
                 pendingFillTarget = client.hitResult;
+                pendingWarehouseMenu = null;
                 pendingTicks = 0;
                 pendingFillStatus = largeBarrelTemplate ? null
                         : QuickContainerFillStatus.begin(client, pendingFillTarget);
@@ -1140,20 +1151,23 @@ public final class QuickContainerCopy implements ClientModInitializer {
         }
 
         pendingTicks++;
-        if (!(getCurrentScreen(client) instanceof AbstractContainerScreen<?> screen)) {
-            if (pendingTicks > OPEN_TIMEOUT_TICKS) {
+        if (!(getCurrentScreen(client) instanceof AbstractContainerScreen<?> screen)
+                || pendingWarehouseMenu != null && pendingWarehouseMenu != screen.getMenu()) {
+            if (pendingWarehouseMenu != null || pendingTicks > OPEN_TIMEOUT_TICKS) {
                 QuickContainerFillStatus.stop(client, pendingFillStatus, true);
                 pendingAction = PendingAction.NONE;
                 pendingContainerType = null;
                 pendingFillTarget = null;
                 pendingFillStatus = null;
+                pendingWarehouseMenu = null;
                 pendingTicks = 0;
             }
             return;
         }
 
         AbstractContainerMenu handler = screen.getMenu();
-        SupportedContainerType type = pendingContainerType;
+        SupportedContainerType expectedType = pendingContainerType;
+        SupportedContainerType type = expectedType;
         QuickLargeBarrel barrelPair = type == SupportedContainerType.BARREL && QuickLargeBarrel.hasSixRows(handler)
                 ? getLargeBarrelPair(client, pendingFillTarget)
                 : null;
@@ -1166,6 +1180,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
             pendingContainerType = null;
             pendingFillTarget = null;
             pendingFillStatus = null;
+            pendingWarehouseMenu = null;
             pendingTicks = 0;
             return;
         }
@@ -1177,6 +1192,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
         pendingContainerType = null;
         pendingFillTarget = null;
         pendingFillStatus = null;
+        pendingWarehouseMenu = null;
         pendingTicks = 0;
 
         if (action == PendingAction.RECORD) {
@@ -1203,13 +1219,15 @@ public final class QuickContainerCopy implements ClientModInitializer {
 
         if (QuickContainerWarehouseSupply.ensure(
                 client,
-                warehouseDeficits(handler, recordedTemplate.slotTemplates)
+                handler,
+                recordedTemplate.slotTemplates
         ) == QuickContainerWarehouseSupply.Result.WAIT) {
             // 还差仓库到货：把这次待处理状态原样放回，下一 tick 重新判定。
             pendingAction = action;
-            pendingContainerType = type;
+            pendingContainerType = expectedType;
             pendingFillTarget = fillTarget;
             pendingFillStatus = fillStatus;
+            pendingWarehouseMenu = handler;
             pendingTicks = 0;
             return;
         }
@@ -1274,10 +1292,6 @@ public final class QuickContainerCopy implements ClientModInitializer {
         );
     }
 
-    /**
-     * 只把「目标容器里还缺的那一类物品」交给仓库补料阶段，避免容器里已经够的格子也去仓库要货。
-     * 这里只算缺口，真正填多少仍由后续原逻辑按实时库存决定。
-     */
     public static List<ItemStack> warehouseDeficits(AbstractContainerMenu handler, List<ItemStack> templates) {
         List<ItemStack> deficits = new ArrayList<>();
         List<Integer> slotIds = getContainerSlotIds(handler);
@@ -1286,10 +1300,14 @@ public final class QuickContainerCopy implements ClientModInitializer {
             if (template.isEmpty()) {
                 continue;
             }
-            ItemStack current = handler.getSlot(slotIds.get(i)).getItem();
+            Slot slot = handler.getSlot(slotIds.get(i));
+            if (QuickContainerLock.isLockedSlot(handler, slot) || !slot.isActive() || !slot.mayPlace(template)) {
+                continue;
+            }
+            ItemStack current = slot.getItem();
             int have = ItemStack.isSameItemSameComponents(current, template) ? current.getCount() : 0;
             if (template.getCount() > have) {
-                deficits.add(template);
+                deficits.add(template.copyWithCount(template.getCount() - have));
             }
         }
         return deficits;
@@ -1302,9 +1320,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
             boolean showMessages,
             TargetInteraction operationTarget
     ) {
-        if (client.level != null) {
-            QuickContainerWarehouseReturn.markActivity(client.level.getGameTime());
-        }
+        QuickContainerWarehouseReturn.markActivity();
         List<Component> missingMessages = new ArrayList<>();
         List<Component> blockedMessages = new ArrayList<>();
         List<MissingDemand> missingDemands = new ArrayList<>();
@@ -3151,6 +3167,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
     }
 
     private static final class ContinuousFillTask {
+        private AbstractContainerMenu warehouseMenu;
         private TargetInteraction target;
         private ContinuousTemplate template;
         private ContinuousTemplate alternateBarrelTemplate;

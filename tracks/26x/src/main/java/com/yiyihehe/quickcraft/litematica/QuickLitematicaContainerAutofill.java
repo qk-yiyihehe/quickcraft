@@ -40,6 +40,7 @@ public final class QuickLitematicaContainerAutofill implements ClientModInitiali
     private BlockHitResult pendingFillTarget;
     private QuickContainerFillStatus.Handle pendingFillStatus;
     private int pendingTicks;
+    private AbstractContainerMenu pendingWarehouseMenu;
 
     @Override
     public void onInitializeClient() {
@@ -59,6 +60,7 @@ public final class QuickLitematicaContainerAutofill implements ClientModInitiali
         active.pendingContainerPos = null;
         active.pendingFillTarget = null;
         active.pendingFillStatus = null;
+        active.pendingWarehouseMenu = null;
         active.pendingTicks = 0;
     }
 
@@ -69,6 +71,7 @@ public final class QuickLitematicaContainerAutofill implements ClientModInitiali
             QuickContainerFillStatus.stop(client, pendingFillStatus, true);
             pendingFillTarget = null;
             pendingFillStatus = null;
+            pendingWarehouseMenu = null;
             pendingTicks = 0;
             return;
         }
@@ -97,6 +100,7 @@ public final class QuickLitematicaContainerAutofill implements ClientModInitiali
                 BlockPos pos = hitResult.getBlockPos();
                 pendingContainerPos = pos.immutable();
                 pendingFillTarget = hitResult;
+                pendingWarehouseMenu = null;
                 pendingTicks = 0;
                 pendingFillStatus = ordinaryTarget ? QuickContainerFillStatus.begin(client, hitResult) : null;
             }
@@ -110,12 +114,14 @@ public final class QuickLitematicaContainerAutofill implements ClientModInitiali
         }
 
         pendingTicks++;
-        if (!(currentScreen(client) instanceof AbstractContainerScreen<?> screen)) {
-            if (pendingTicks > OPEN_TIMEOUT_TICKS) {
+        if (!(currentScreen(client) instanceof AbstractContainerScreen<?> screen)
+                || pendingWarehouseMenu != null && pendingWarehouseMenu != screen.getMenu()) {
+            if (pendingWarehouseMenu != null || pendingTicks > OPEN_TIMEOUT_TICKS) {
                 QuickContainerFillStatus.stop(client, pendingFillStatus, true);
                 pendingContainerPos = null;
                 pendingFillTarget = null;
                 pendingFillStatus = null;
+                pendingWarehouseMenu = null;
                 pendingTicks = 0;
             }
             return;
@@ -127,6 +133,7 @@ public final class QuickLitematicaContainerAutofill implements ClientModInitiali
         pendingContainerPos = null;
         pendingFillTarget = null;
         pendingFillStatus = null;
+        pendingWarehouseMenu = null;
         pendingTicks = 0;
 
         AbstractContainerMenu handler = screen.getMenu();
@@ -164,12 +171,14 @@ public final class QuickLitematicaContainerAutofill implements ClientModInitiali
 
         if (QuickContainerWarehouseSupply.ensure(
                 client,
-                QuickContainerCopy.warehouseDeficits(handler, snapshot.slotTemplates())
+                handler,
+                snapshot.slotTemplates()
         ) == QuickContainerWarehouseSupply.Result.WAIT) {
             // 仓库到货是异步的：保留这次待处理状态，下一 tick 再按同样的模板填充。
             pendingContainerPos = pos;
             pendingFillTarget = target;
             pendingFillStatus = fillStatus;
+            pendingWarehouseMenu = handler;
             pendingTicks = 0;
             return;
         }

@@ -1,303 +1,231 @@
 package com.yiyihehe.quickcraft.compat.voidwarehouse;
 
+import com.yiyihehe.quickcraft.QuickContainerCopy;
+import com.yiyihehe.quickcraft.QuickCraft;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
-import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.FriendlyByteBuf;
-import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.Identifier;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
 
-import java.lang.reflect.Constructor;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
-/**
- * 容器填充前的虚空仓库补料阶段。
- *
- * <p>取货走服务端 carpet-Neko-Addition 的 {@code printer_take} 通道：服务端从仓库扣一组物品
- * 塞进玩家主背包，客户端只能靠「背包里这一类物品变多了」判断到货。因此这一阶段是异步的，
- * 调用方收到 {@link Result#WAIT} 时必须下一 tick 重试，收到 {@link Result#READY} 才能继续
- * 走原来的填充逻辑（那时仓库来的货已经在背包里，原逻辑无需改动）。</p>
- *
- * <p>拿不到货（仓库缺货、规则没开、背包满、超时、服务端没装模组）时直接 READY，
- * 让原来的背包来源兜底，绝不伪造库存。</p>
- */
 public final class QuickContainerWarehouseSupply {
     public enum Result {
         READY,
         WAIT
     }
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("QuickCraft-ContainerWarehouseSupply");
-    private static final Identifier REQUEST_ID = Identifier.fromNamespaceAndPath(
-            "carpet_neko_addition",
-            "printer_take"
-    );
+    // 仓库每次最多发一组。限制整轮等待时间，缺货或断线时仍走原有背包填充。
     private static final int DELIVERY_TIMEOUT_TICKS = 30;
     private static final int TOTAL_TIMEOUT_TICKS = 160;
-    private static final int SUPPLY_COOLDOWN_TICKS = 40;
+    private static final int COOLDOWN_TICKS = 40;
     private static final int MAX_IDS = 8;
 
-    private static boolean initialized;
-    private static Constructor<? extends CustomPacketPayload> requestConstructor;
-    private static int nextNonce = 1;
+    private static VoidWarehouseTransfer transfer;
+    private static boolean receivesResult;
+    private static int nextNonce;
+    private static long tick;
+    private static long retryAt;
     private static Supply active;
-    /** 只在「一轮里一件都没要到」时才记时间；成功到货后必须允许下一跳继续要货。 */
-    private static long lastFailedTick = Long.MIN_VALUE;
+    private static ClientLevel sessionWorld;
+    private static LocalPlayer sessionPlayer;
 
-    private QuickContainerWarehouseSupply() {}
+    private QuickContainerWarehouseSupply() {
+    }
 
-    /** 只在第一次真正需要时做反射接入；服务端没装模组时全程无副作用。 */
-    private static boolean initialize() {
-        if (initialized) {
-            return requestConstructor != null;
+    public static void initialize() {
+        if (!QuickCraft.isVoidWarehouseModLoaded()) {
+            return;
         }
-        initialized = true;
-        if (!FabricLoader.getInstance().isModLoaded("carpet_neko_addition")) {
-            return false;
-        }
-        try {
-            Class<?> payloadClass = Class.forName("neko.voidwarehouse.restock.PrinterTakePayload")
-                    .asSubclass(CustomPacketPayload.class);
-            requestConstructor = (Constructor<? extends CustomPacketPayload>) payloadClass.getConstructor(
-                    int.class,
-                    List.class
-            );
-            Object type = payloadClass.getField("TYPE").get(null);
-            Object codec = payloadClass.getField("CODEC").get(null);
-            try {
-                // 单人游戏里服务端模组已经注册过同一通道；Fabric 的 register 严格去重，撞车即视为已就位。
-                PayloadTypeRegistry.serverboundPlay().register(
-                        (CustomPacketPayload.Type<CustomPacketPayload>) type,
-                        (StreamCodec<FriendlyByteBuf, CustomPacketPayload>) codec
-                );
-            } catch (IllegalArgumentException alreadyRegistered) {
-                // 与原版/其他模组共享通道时属于正常情况。
+        ClientLifecycleEvents.CLIENT_STARTED.register(client -> {
+            transfer = VoidWarehouseTransfer.load("printer_take", "PrinterTake");
+            if (transfer != null) {
+                receivesResult = transfer.registerResult("PrinterTake", false, QuickContainerWarehouseSupply::receive);
+                QuickContainerWarehouseReturn.initialize();
             }
-        } catch (ReflectiveOperationException | ClassCastException | LinkageError exception) {
-            LOGGER.warn("无法接入虚空仓库容器补料通道", exception);
-            requestConstructor = null;
-        }
-        return requestConstructor != null;
+        });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> reset());
     }
 
-    public static boolean isInstalled() {
-        return FabricLoader.getInstance().isModLoaded("carpet_neko_addition");
+    public static void tick(Minecraft client) {
+        tick++;
+        if (transfer == null || !QuickCraftConfigs.isVoidWarehouseContainerFillEnabled()
+                || client.player == null || client.level == null) {
+            if (sessionPlayer != null) {
+                reset();
+            }
+            return;
+        }
+        if (sessionWorld != client.level || sessionPlayer != client.player) {
+            reset();
+            sessionWorld = client.level;
+            sessionPlayer = client.player;
+        }
+        // 界面被关闭或任务取消时，迟到的补货不能转记到下一只容器。
+        if (active != null && (active.handler != client.player.containerMenu || tick - active.lastUse > 1)) {
+            active = null;
+        }
+        QuickContainerWarehouseReturn.tick(client, tick);
     }
 
-    private static boolean isAvailable() {
-        if (!QuickCraftConfigs.isVoidWarehouseContainerFillEnabled() || !initialize()) {
-            return false;
-        }
-        try {
-            return ClientPlayNetworking.canSend(REQUEST_ID);
-        } catch (RuntimeException disconnected) {
-            return false;
-        }
-    }
-
-    /**
-     * 推进补料阶段。
-     *
-     * @param templates 目标容器里这一格还缺的物品（已经扣掉当前内容）
-     * @return WAIT 表示还没到货，调用方本 tick 不要填充；READY 表示可以继续原逻辑
-     */
-    public static Result ensure(Minecraft client, List<ItemStack> templates) {
-        if (!isAvailable() || client.player == null || client.level == null || templates.isEmpty()) {
+    public static Result ensure(Minecraft client, AbstractContainerMenu handler, List<ItemStack> templates) {
+        if (transfer == null || !QuickCraftConfigs.isVoidWarehouseContainerFillEnabled() || client.player == null
+                || client.level == null || !handler.getCarried().isEmpty() || !transfer.canSend()
+                || client.player.getAbilities().instabuild && QuickCraftConfigs.isCreativeContainerFillEnabled()) {
             return Result.READY;
         }
 
-        long now = client.level.getGameTime();
-        List<String> ids = candidates(templates);
-        // 目标换了 / 上次填充被取消：旧队列不能再串到这一次。
-        if (active != null && !active.signature.equals(ids)) {
-            active = null;
-        }
-        if (ids.isEmpty()) {
-            active = null;
-            return Result.READY;
-        }
-        if (active == null) {
-            // 背包里已经够的品类不再去仓库重复要整组（服务端一次固定给一组，不能按需取）。
-            Map<String, Integer> need = needByItem(templates);
-            Map<String, Integer> held = new HashMap<>();
-            for (String id : ids) {
-                held.put(id, countHeld(client, id));
-            }
-            List<String> wanted = wantedIds(ids, need, held);
-            if (wanted.isEmpty()) {
+        if (active == null || active.handler != handler) {
+            if (tick < retryAt) {
                 return Result.READY;
             }
-            // 刚结束的一轮不要立刻重发，避免连续填充里「仓库没货」变成每秒十几次空请求。
-            if (isCoolingDown(now, lastFailedTick)) {
+            var playerSlots = QuickContainerWarehouseReturn.snapshot(client);
+            List<ItemStack> deficits = QuickContainerCopy.warehouseDeficits(handler, templates);
+            List<ItemStack> demands = demands(deficits, playerSlots);
+            if (demands.isEmpty()) {
                 return Result.READY;
             }
-            active = new Supply(ids, wanted, now);
+            active = new Supply(handler, demands, tick);
+        }
+
+        Supply supply = active;
+        supply.lastUse = tick;
+        QuickContainerWarehouseReturn.markActivity();
+
+        if (supply.index == supply.demands.size() || tick - supply.started >= TOTAL_TIMEOUT_TICKS) {
+            return finish(supply);
+        }
+
+        ItemStack demand = supply.demands.get(supply.index);
+        if (supply.request == null) {
+            List<ItemStack> before = QuickContainerWarehouseReturn.snapshot(client);
+            int nonce = --nextNonce;
+            if (!transfer.send(nonce, List.of(BuiltInRegistries.ITEM.getKey(demand.getItem()).toString()))) {
+                return finish(supply);
+            }
+            supply.request = new Request(nonce, tick, before, null);
             return Result.WAIT;
         }
 
-        if (now - active.startTick >= TOTAL_TIMEOUT_TICKS) {
-            lastFailedTick = finishTick(active.delivered > 0, now);
-            active = null;
-            return Result.READY;
-        }
-        if (active.nextIndex >= active.ids.size()) {
-            lastFailedTick = finishTick(active.delivered > 0, now);
-            active = null;
-            return Result.READY;
-        }
-        QuickContainerWarehouseReturn.markActivity(now);
-
-        String id = active.ids.get(active.nextIndex);
-        if (active.requestTick > 0L) {
-            int held = countHeld(client, id);
-            if (held > active.baseline) {
-                // 到货：下一件继续要；全部要完才放行填充。
-                QuickContainerWarehouseReturn.noteDelivery(id, held - active.baseline, active.baseline, now);
-                active.delivered++;
-                active.nextIndex++;
-                active.requestTick = 0L;
-                return Result.WAIT;
-            }
-            if (now - active.requestTick >= DELIVERY_TIMEOUT_TICKS) {
-                // 没货 / 规则关 / 背包满，都按这一件拿不到处理，不阻塞玩家。
-                active.nextIndex++;
-                active.requestTick = 0L;
-                return Result.WAIT;
-            }
+        Request request = supply.request;
+        if (request.status() != null && request.status() != VoidWarehouseTransfer.OK) {
+            advance(supply);
             return Result.WAIT;
         }
-
-        active.baseline = countHeld(client, id);
-        QuickContainerWarehouseReturn.noteBeforeRequest(id, active.baseline);
-        try {
-            CustomPacketPayload payload = requestConstructor.newInstance(nextNonce++, List.of(id));
-            ClientPlayNetworking.send(payload);
-            active.requestTick = now;
-        } catch (ReflectiveOperationException | RuntimeException exception) {
-            active = null;
-            lastFailedTick = now;
-            return Result.READY;
+        if (!receivesResult || request.status() != null) {
+            List<ItemStack> now = QuickContainerWarehouseReturn.snapshot(client);
+            if (held(now, demand) > held(request.before(), demand)) {
+                supply.delivered = true;
+                advance(supply);
+                return Result.WAIT;
+            }
+        }
+        if (tick - request.sentAt() >= DELIVERY_TIMEOUT_TICKS) {
+            advance(supply);
         }
         return Result.WAIT;
     }
 
-    /**
-     * 按物品 id 汇总容器缺口。{@code templates} 里一格一项，同种物品要累加。
-     */
-    private static Map<String, Integer> needByItem(List<ItemStack> templates) {
-        Map<String, Integer> need = new HashMap<>();
-        for (ItemStack stack : templates) {
-            if (stack.isEmpty()) {
+    static List<ItemStack> demands(List<ItemStack> deficits, List<ItemStack> playerSlots) {
+        Map<Item, Integer> missing = new LinkedHashMap<>();
+        for (ItemStack stack : deficits) {
+            ItemStack plain = new ItemStack(stack.getItem());
+            // 取料协议只传物品 ID，仓库只按默认组件取货，也不下发潜影盒。
+            if (!ItemStack.isSameItemSameComponents(stack, plain)
+                    || stack.getItem() instanceof BlockItem blockItem && blockItem.getBlock() instanceof ShulkerBoxBlock) {
                 continue;
             }
-            need.merge(itemId(stack), stack.getCount(), Integer::sum);
+            missing.merge(stack.getItem(), stack.getCount(), Integer::sum);
         }
-        return need;
-    }
-
-    /**
-     * 🔴 只有「背包持有量小于本轮缺口」的品类才向仓库要货。
-     * 服务端一次固定发一组，哪怕只差 4 个也会拿 64 个；背包已有余料时必须先用掉。
-     */
-    public static List<String> wantedIds(List<String> candidates, Map<String, Integer> need,
-                                         Map<String, Integer> held) {
-        List<String> wanted = new ArrayList<>();
-        for (String id : candidates) {
-            int have = held.getOrDefault(id, 0);
-            int required = need.getOrDefault(id, 0);
-            if (have < required) {
-                wanted.add(id);
+        List<ItemStack> result = new ArrayList<>();
+        for (var entry : missing.entrySet()) {
+            ItemStack item = new ItemStack(entry.getKey());
+            if (held(playerSlots, item) < entry.getValue()) {
+                result.add(item);
+                if (result.size() == MAX_IDS) {
+                    break;
+                }
             }
         }
-        return wanted;
+        return result;
     }
 
-    /**
-     * 一轮补料结束后冷却从什么时候算：🔴 只有「一件都没要到」才冷却。
-     * 成功到货后必须把冷却清掉，否则连续填充指向下一个同类容器时会用上一轮剩余的那点存货硬填，
-     * 出现「第一个格子只填了 23 个」这种少填。
-     */
-    public static long finishTick(boolean delivered, long now) {
-        return delivered ? Long.MIN_VALUE : now;
-    }
-
-    /**
-     * 冷却判断单独抽出来：🔴 初值是 {@link Long#MIN_VALUE}，直接做 {@code now - last} 会溢出成负数，
-     * 导致「永远在冷却」而一次请求都不发。必须先判初值再相减。
-     */
-    public static boolean isCoolingDown(long now, long lastFailedTick) {
-        return lastFailedTick != Long.MIN_VALUE && now - lastFailedTick < SUPPLY_COOLDOWN_TICKS;
-    }
-
-    /** 放弃当前补料阶段（切换世界、取消填充时调用）。 */
-    public static void reset() {
-        active = null;
-    }
-
-    private static String itemId(ItemStack stack) {
-        return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
-    }
-
-    private static List<String> candidates(List<ItemStack> templates) {
-        Set<String> ids = new LinkedHashSet<>();
-        for (ItemStack stack : templates) {
-            if (stack.isEmpty()) {
-                continue;
-            }
-            String id = itemId(stack);
-            // 服务端明确拒绝潜影盒，别为它白等一轮超时。
-            if (!id.isEmpty() && !id.contains("shulker_box")) {
-                ids.add(id);
-            }
-            if (ids.size() >= MAX_IDS) {
-                break;
-            }
-        }
-        return new ArrayList<>(ids);
-    }
-
-    private static int countHeld(Minecraft client, String id) {
-        if (client.player == null) {
-            return 0;
-        }
-        var inventory = client.player.getInventory();
+    private static int held(List<ItemStack> slots, ItemStack item) {
         int count = 0;
-        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-            ItemStack stack = inventory.getItem(slot);
-            if (!stack.isEmpty() && BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(id)) {
+        for (ItemStack stack : slots) {
+            if (ItemStack.isSameItemSameComponents(stack, item)) {
                 count += stack.getCount();
             }
         }
         return count;
     }
 
-    private static final class Supply {
-        /** 目标指纹：整组缺口品类，用来判断玩家是否换了容器。 */
-        private final List<String> signature;
-        /** 真正要请求的品类：已扣掉背包现有量。 */
-        private final List<String> ids;
-        private final long startTick;
-        private int nextIndex;
-        private long requestTick;
-        private int baseline;
-        private int delivered;
-
-        private Supply(List<String> signature, List<String> wanted, long startTick) {
-            this.signature = signature;
-            this.ids = wanted;
-            this.startTick = startTick;
+    private static void receive(VoidWarehouseTransfer.Result result) {
+        if (active == null || active.request == null || active.request.nonce() != result.nonce()) {
+            return;
         }
+        Request request = active.request;
+        active.request = new Request(request.nonce(), request.sentAt(), request.before(), result.status());
+        Minecraft client = Minecraft.getInstance();
+        if (result.status() == VoidWarehouseTransfer.OK && client.player == sessionPlayer && client.level == sessionWorld
+                && client.player != null && client.player.containerMenu == active.handler) {
+            // 服务端先同步槽位再回执；此处记录发货后的原槽，避免把后续填充或玩家操作算成到货。
+            QuickContainerWarehouseReturn.noteDelivery(
+                    active.demands.get(active.index),
+                    request.before(),
+                    QuickContainerWarehouseReturn.snapshot(client)
+            );
+        }
+    }
+
+    private static void advance(Supply supply) {
+        supply.index++;
+        supply.request = null;
+    }
+
+    private static Result finish(Supply supply) {
+        if (!supply.delivered) {
+            retryAt = tick + COOLDOWN_TICKS;
+        }
+        active = null;
+        return Result.READY;
+    }
+
+    private static void reset() {
+        active = null;
+        sessionWorld = null;
+        sessionPlayer = null;
+        retryAt = 0;
+        QuickContainerWarehouseReturn.clear();
+    }
+
+    private static final class Supply {
+        private final AbstractContainerMenu handler;
+        private final List<ItemStack> demands;
+        private final long started;
+        private long lastUse;
+        private int index;
+        private boolean delivered;
+        private Request request;
+
+        private Supply(AbstractContainerMenu handler, List<ItemStack> demands, long started) {
+            this.handler = handler;
+            this.demands = demands;
+            this.started = started;
+        }
+    }
+
+    private record Request(int nonce, long sentAt, List<ItemStack> before, Integer status) {
     }
 }

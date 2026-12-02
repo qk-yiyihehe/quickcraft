@@ -1,7 +1,6 @@
 package com.yiyihehe.quickcraft.gui;
 
 import com.yiyihehe.quickcraft.QuickCraft;
-import com.yiyihehe.quickcraft.compat.voidwarehouse.QuickLitematicaVoidWarehouseMaterials;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import fi.dy.masa.malilib.config.IConfigBase;
 import fi.dy.masa.malilib.gui.GuiConfigsBase;
@@ -77,8 +76,9 @@ public class QuickCraftConfigScreen extends GuiConfigsBase {
                     || config == QuickCraftConfigs.ProjectionTools.CONTAINER_FILL_REPLACEMENTS) {
                 continue;
             }
-            if (config == QuickCraftConfigs.ProjectionTools.USE_VOID_WAREHOUSE_MATERIALS
-                    && !QuickLitematicaVoidWarehouseMaterials.isInstalled()) {
+            if ((config == QuickCraftConfigs.ProjectionTools.USE_VOID_WAREHOUSE_MATERIALS
+                    || config == QuickCraftConfigs.ProjectionTools.USE_VOID_WAREHOUSE_FOR_CONTAINER_FILL)
+                    && !QuickCraft.isVoidWarehouseModLoaded()) {
                 continue;
             }
             ConfigGroup parentGroup = ConfigGroup.findByParent(config);
