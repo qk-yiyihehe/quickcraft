@@ -247,6 +247,18 @@ public final class QuickContainerLock implements ClientModInitializer {
         clearPendingContainerOpen();
     }
 
+    public static boolean isInventoryShulkerScreen(HandledScreen<?> screen) {
+        if (!(screen.getScreenHandler() instanceof ShulkerBoxScreenHandler)) {
+            return false;
+        }
+        // 首帧可能早于锁格来源绑定，开盒请求此时仍在等待归属。
+        if (pendingShulkerBoxOpen && isPendingContainerScreen(screen)) {
+            return true;
+        }
+        String key = getCurrentScreenContainerKey(screen);
+        return key != null && key.startsWith(QUICK_SHULKER_CONTAINER_KEY_PREFIX);
+    }
+
     static int getInventoryShulkerSlot(HandledScreen<?> screen) {
         String key = getCurrentScreenContainerKey(screen);
         return key != null && key.startsWith(QUICK_SHULKER_CONTAINER_KEY_PREFIX) ? Integer.parseInt(

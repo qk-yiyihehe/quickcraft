@@ -98,10 +98,11 @@ final class QuickLitematicaContainerScreenBinding {
     }
 
     static SlotOverlay getSlotOverlayForScreen(HandledScreen<?> screen, Slot slot) {
-        if (!isEnabled() || QuickContainerCopy.shouldHideBackgroundHandledScreen() || QuickContainerLock
-                .isEnderChestScreen(screen) || slot.inventory instanceof PlayerInventory
-        // 只让真正的容器界面参与高亮，避免创造物品栏等界面误触发容器校验。
-                || !isSupportedContainerHandler(screen.getScreenHandler())) {
+        if (!isEnabled() || QuickContainerCopy.shouldHideBackgroundHandledScreen()
+                || slot.inventory instanceof PlayerInventory
+                || !isSupportedContainerHandler(screen.getScreenHandler())
+                || QuickContainerLock.isEnderChestScreen(screen)
+                || QuickContainerLock.isInventoryShulkerScreen(screen)) {
             return null;
         }
 

@@ -3,6 +3,9 @@ package com.yiyihehe.quickcraft;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
+import com.yiyihehe.quickcraft.litematica.QuickLitematicaContainerVerifier;
+import fi.dy.masa.malilib.util.WorldUtils;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.ChestBlock;
@@ -12,10 +15,15 @@ import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.player.PlayerInventory;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.screen.GenericContainerScreenHandler;
 import net.minecraft.screen.ScreenHandler;
+import net.minecraft.screen.ShulkerBoxScreenHandler;
+import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -47,6 +55,51 @@ class QuickContainerLockIdentityTest {
         assertSameKey(Direction.EAST);
         assertSameKey(Direction.SOUTH);
         assertSameKey(Direction.WEST);
+    }
+
+    @Test
+    void inventoryShulkerSlotHintsDoNotReadTheWorldContainer() {
+        ClientPlayerEntity player = mock(ClientPlayerEntity.class);
+        PlayerInventory inventory = QuickCraftTestInventories.newPlayerInventory(player);
+        when(player.getInventory()).thenReturn(inventory);
+        var placedBox = new ShulkerBoxScreenHandler(1, inventory);
+        var inventoryBox = new ShulkerBoxScreenHandler(2, inventory);
+        placedBox.getSlot(27).setStack(new ItemStack(Items.SHULKER_BOX));
+        var placedBoxScreen = screen(placedBox);
+        var inventoryBoxScreen = screen(inventoryBox);
+
+        MinecraftClient client = mock(MinecraftClient.class);
+        client.player = player;
+        client.world = mock(ClientWorld.class);
+        client.currentScreen = placedBoxScreen;
+        client.crosshairTarget = new BlockHitResult(Vec3d.ofCenter(FIRST), Direction.NORTH, FIRST, false);
+        player.currentScreenHandler = placedBox;
+
+        var config = QuickCraftConfigs.ProjectionTools.SHOW_LITEMATICA_CONTAINER_VERIFIER;
+        boolean previous = config.getBooleanValue();
+        config.setBooleanValue(true);
+        try (var minecraft = mockStatic(MinecraftClient.class); var worldUtils = mockStatic(WorldUtils.class)) {
+            minecraft.when(MinecraftClient::getInstance).thenReturn(client);
+            QuickContainerLock.prepareQuickShulkerOpen(27);
+            assertThat(QuickContainerLock.isInventoryShulkerScreen(placedBoxScreen)).isFalse();
+
+            client.currentScreen = inventoryBoxScreen;
+            player.currentScreenHandler = inventoryBox;
+            assertThat(QuickLitematicaContainerVerifier.getSlotOverlayForScreen(
+                    inventoryBoxScreen,
+                    inventoryBox.getSlot(0)
+            )).isNull();
+
+            QuickContainerLock.bindCurrentScreen(inventoryBoxScreen);
+            assertThat(QuickLitematicaContainerVerifier.getSlotOverlayForScreen(
+                    inventoryBoxScreen,
+                    inventoryBox.getSlot(0)
+            )).isNull();
+            worldUtils.verifyNoInteractions();
+        } finally {
+            QuickLitematicaContainerVerifier.clearCurrentHandledScreenBinding();
+            config.setBooleanValue(previous);
+        }
     }
 
     @Test
