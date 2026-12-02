@@ -34,7 +34,7 @@ public final class QuickCrossBoxSortSessions {
     private QuickCrossBoxSortSessions() {}
 
     public boolean isRunning() {
-        return active != null || remote != null || splits != null;
+        return active != null || remote != null || splits != null || QuickCrossBoxSortServerSession.isWaiting();
     }
 
     public void start(Minecraft client, boolean onePerBox, java.util.List<Integer> menuSlots, boolean playerInventory) {
@@ -54,6 +54,10 @@ public final class QuickCrossBoxSortSessions {
         inventoryView = screen instanceof InventoryScreen inventory ? inventory : null;
         if (client.getSingleplayerServer() != null) {
             remote = QuickCrossBoxSortIntegratedSession.create(client, screen, onePerBox, menuSlots);
+            return;
+        }
+        if (playerInventory && inventoryView != null
+                && QuickCrossBoxSortServerSession.tryStart(client, inventoryView, onePerBox)) {
             return;
         }
         if (!com.yiyihehe.quickcraft.compat.QuickShulkerConnection.canOpen()) {
@@ -151,6 +155,7 @@ public final class QuickCrossBoxSortSessions {
     }
 
     public void tick(Minecraft client) {
+        QuickCrossBoxSortServerSession.tick(client);
         if (client.player == null || client.getConnection() == null || isRunning() && (client.player != owner
                 || client.level != world)) {
             clear();

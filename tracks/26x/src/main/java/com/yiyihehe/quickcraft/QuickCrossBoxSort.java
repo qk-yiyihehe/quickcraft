@@ -2,6 +2,7 @@ package com.yiyihehe.quickcraft;
 
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.portablestorage.QuickPortableStorageTransfer;
+import com.yiyihehe.quickcraft.sort.QuickCrossBoxSortServerSession;
 import com.yiyihehe.quickcraft.sort.QuickCrossBoxSortSessions;
 import com.yiyihehe.quickcraft.sort.QuickCrossBoxSortStacks;
 import com.yiyihehe.quickcraft.sort.QuickCrossBoxSortStackKey;
@@ -23,6 +24,7 @@ public final class QuickCrossBoxSort implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        QuickCrossBoxSortServerSession.initialize();
         com.yiyihehe.quickcraft.render.QuickCrossBoxSortStatus.initialize();
         ClientTickEvents.END_CLIENT_TICK.register(QuickCrossBoxSortSessions.INSTANCE::tick);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> QuickCrossBoxSortSessions.INSTANCE.clear());
