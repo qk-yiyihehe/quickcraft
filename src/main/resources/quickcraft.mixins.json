@@ -5,6 +5,7 @@
 	"compatibilityLevel": "JAVA_21",
 	"mixins": [],
 	"client": [
+		"AnimatedResultButtonMixin",
 		"AnvilRenameTextFieldMixin",
 		"AnvilScreenMixin",
 		"CraftActionButtonMixin",
@@ -15,6 +16,7 @@
 		"CreativeSlotAccessor",
 		"GuiBaseAccessor",
 		"HandledScreenAccessor",
+		"InventoryRecipeBookInputMixin",
 		"JeiRecipeTransferMixin",
 		"LitematicaEntityDataReceiptMixin",
 		"LitematicaBlockMismatchMixin",
