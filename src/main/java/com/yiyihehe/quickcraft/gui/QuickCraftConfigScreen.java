@@ -212,6 +212,7 @@ public class QuickCraftConfigScreen extends GuiConfigsBase {
                                 QuickCraftConfigs.ProjectionTools.REQUIRE_EASY_PLACE_ENTITY_CONTAINER_CONTENT_MATERIALS),
         EASY_PLACE_VANILLA_INTERACTIONS(QuickCraftConfigs.ProjectionTools.ALLOW_EASY_PLACE_VANILLA_INTERACTIONS,
                 QuickCraftConfigs.ProjectionTools.ALLOW_EASY_PLACE_ICE_OVER_SOURCE_WATER,
+                QuickCraftConfigs.ProjectionTools.ALLOW_EASY_PLACE_WATER_BUCKET,
                 QuickCraftConfigs.ProjectionTools.ALLOW_EASY_PLACE_INTERACTION_SCREENS,
                 QuickCraftConfigs.ProjectionTools.ALLOW_EASY_PLACE_REDSTONE_INTERACTIONS,
                 QuickCraftConfigs.ProjectionTools.ALLOW_EASY_PLACE_FUNCTIONAL_BLOCK_INTERACTIONS,

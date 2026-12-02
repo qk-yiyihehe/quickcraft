@@ -184,7 +184,7 @@ public final class QuickFreeCameraInteractions {
     public static boolean beginItemUseFromFreeCamera(Minecraft client, InteractionHand hand) {
         if (shouldOverrideCrosshair(client) && client.player.getItemInHand(hand)
                 .getItem() instanceof BucketItem bucket) {
-            if (!beginBucketUseFromFreeCamera(client, bucket == Items.BUCKET)) {
+            if (!beginBucketUseFromFreeCamera(client, bucket)) {
                 return false;
             }
         } else {
@@ -194,14 +194,16 @@ public final class QuickFreeCameraInteractions {
         return true;
     }
 
-    private static boolean beginBucketUseFromFreeCamera(Minecraft client, boolean collectFluid) {
-        if (!QuickCraftConfigs.areFreeCameraBlockInteractionsEnabled() || easyPlaceActionDepth > 0
+    private static boolean beginBucketUseFromFreeCamera(Minecraft client, BucketItem bucket) {
+        if (!QuickCraftConfigs.areFreeCameraBlockInteractionsEnabled()
+                || (easyPlaceActionDepth > 0 && bucket != Items.WATER_BUCKET)
                 || cameraFacingApplied || client.level == null || client.player == null
                 || client.player.connection == null) {
             return false;
         }
 
         LocalPlayer player = client.player;
+        boolean collectFluid = bucket == Items.BUCKET;
         ClipContext.Fluid fluidHandling = collectFluid ? ClipContext.Fluid.SOURCE_ONLY : ClipContext.Fluid.NONE;
         BlockHitResult target;
         if (collectFluid) {

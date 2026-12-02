@@ -168,7 +168,7 @@ public final class QuickFreeCameraInteractions {
     public static boolean beginItemUseFromFreeCamera(MinecraftClient client, Hand hand) {
         if (shouldOverrideCrosshair(client) && client.player.getStackInHand(hand)
                 .getItem() instanceof BucketItem bucket) {
-            if (!beginBucketUseFromFreeCamera(client, bucket == Items.BUCKET)) {
+            if (!beginBucketUseFromFreeCamera(client, bucket)) {
                 return false;
             }
         } else {
@@ -181,14 +181,16 @@ public final class QuickFreeCameraInteractions {
         return true;
     }
 
-    private static boolean beginBucketUseFromFreeCamera(MinecraftClient client, boolean collectFluid) {
-        if (!QuickCraftConfigs.areFreeCameraBlockInteractionsEnabled() || easyPlaceActionDepth > 0
+    private static boolean beginBucketUseFromFreeCamera(MinecraftClient client, BucketItem bucket) {
+        if (!QuickCraftConfigs.areFreeCameraBlockInteractionsEnabled()
+                || (easyPlaceActionDepth > 0 && bucket != Items.WATER_BUCKET)
                 || cameraFacingApplied || client.world == null || client.player == null
                 || client.player.networkHandler == null) {
             return false;
         }
 
         ClientPlayerEntity player = client.player;
+        boolean collectFluid = bucket == Items.BUCKET;
         RaycastContext.FluidHandling fluidHandling = collectFluid ? RaycastContext.FluidHandling.SOURCE_ONLY
                 : RaycastContext.FluidHandling.NONE;
         BlockHitResult target;

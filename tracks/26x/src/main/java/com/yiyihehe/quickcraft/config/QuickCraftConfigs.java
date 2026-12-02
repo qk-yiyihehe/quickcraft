@@ -627,6 +627,10 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 "allowEasyPlaceIceOverSourceWater",
                 true
         ).apply(PROJECTION_TRANSLATION_PREFIX);
+        public static final ConfigBoolean ALLOW_EASY_PLACE_WATER_BUCKET = new ConfigBoolean(
+                "allowEasyPlaceWaterBucket",
+                true
+        ).apply(PROJECTION_TRANSLATION_PREFIX);
         public static final ConfigBoolean ALLOW_EASY_PLACE_INTERACTION_SCREENS = new ConfigBoolean(
                 "allowEasyPlaceInteractionScreens",
                 true
@@ -889,6 +893,7 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 USE_VOID_WAREHOUSE_MATERIALS,
                 ALLOW_EASY_PLACE_VANILLA_INTERACTIONS,
                 ALLOW_EASY_PLACE_ICE_OVER_SOURCE_WATER,
+                ALLOW_EASY_PLACE_WATER_BUCKET,
                 ALLOW_EASY_PLACE_INTERACTION_SCREENS,
                 ALLOW_EASY_PLACE_REDSTONE_INTERACTIONS,
                 ALLOW_EASY_PLACE_FUNCTIONAL_BLOCK_INTERACTIONS,
@@ -1591,6 +1596,10 @@ public final class QuickCraftConfigs implements IConfigHandler {
 
     public static boolean isEasyPlaceIceOverSourceWaterAllowed() {
         return ProjectionTools.ALLOW_EASY_PLACE_ICE_OVER_SOURCE_WATER.getBooleanValue();
+    }
+
+    public static boolean isEasyPlaceWaterBucketAllowed() {
+        return ProjectionTools.ALLOW_EASY_PLACE_WATER_BUCKET.getBooleanValue();
     }
 
     public static boolean areEasyPlaceInteractionScreensAllowed() {

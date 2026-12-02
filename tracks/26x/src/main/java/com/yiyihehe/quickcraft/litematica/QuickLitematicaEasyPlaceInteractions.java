@@ -1,12 +1,15 @@
 package com.yiyihehe.quickcraft.litematica;
 
 import fi.dy.masa.litematica.util.InventoryUtils;
+import fi.dy.masa.litematica.util.EntityUtils;
 import fi.dy.masa.litematica.world.SchematicWorldHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.material.Fluids;
 import org.jetbrains.annotations.Nullable;
 
 import com.yiyihehe.quickcraft.QuickFreeCameraInteractions;
@@ -29,6 +32,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * 处理 Litematica 轻松放置的水源施工与原版交互退让。
@@ -39,8 +43,10 @@ public final class QuickLitematicaEasyPlaceInteractions {
 
     // null 表示未接管；非空结果由注入层取消原流程并返回。
     @Nullable
-    public static InteractionResult placeIceOverProjectedSourceWater(Minecraft client) {
-        if (!QuickCraftConfigs.isEasyPlaceIceOverSourceWaterAllowed() || client.player == null || client.level == null
+    public static InteractionResult placeProjectedSourceWater(Minecraft client, boolean legacyEasyPlace) {
+        boolean allowIce = QuickCraftConfigs.isEasyPlaceIceOverSourceWaterAllowed();
+        boolean allowBucket = QuickCraftConfigs.isEasyPlaceWaterBucketAllowed();
+        if ((!allowBucket && (!legacyEasyPlace || !allowIce)) || client.player == null || client.level == null
                 || client.gameMode == null) {
             return null;
         }
@@ -73,8 +79,40 @@ public final class QuickLitematicaEasyPlaceInteractions {
         }
 
         ItemStack iceStack = new ItemStack(Blocks.ICE);
+        ItemStack waterBucket = new ItemStack(Items.WATER_BUCKET);
+        InteractionHand bucketHand = allowBucket ? EntityUtils.getUsedHandForItem(client.player, waterBucket) : null;
+        boolean useBucket = allowBucket && (bucketHand != null || !allowIce
+                || (!client.player.getInventory().contains(iceStack)
+                        && client.player.getInventory().contains(waterBucket)));
+        if (!worldState.isAir() && (useBucket
+                || (allowBucket && EntityUtils.getUsedHandForItem(client.player, new ItemStack(Items.BUCKET)) != null))) {
+            // 按住放置时，已完成的水源可能仍会命中投影；倒水后的空桶也应视为完成。
+            return InteractionResult.SUCCESS;
+        }
+
+        if (useBucket) {
+            if (!canPourWaterInto(client, targetPos)) {
+                return InteractionResult.FAIL;
+            }
+
+            if (bucketHand == null) {
+                InventoryUtils.schematicWorldPickBlock(waterBucket, targetPos, schematicWorld, client);
+                bucketHand = EntityUtils.getUsedHandForItem(client.player, waterBucket);
+                if (bucketHand == null) {
+                    return InteractionResult.FAIL;
+                }
+            }
+
+            InteractionResult result = client.gameMode.useItem(client.player, bucketHand);
+            QuickLitematicaEasyPlaceAccess.swingHandIfSuccess(client, bucketHand, result);
+            return result.consumesAction() ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+        }
+        if (!legacyEasyPlace) {
+            return null;
+        }
+
         InventoryUtils.schematicWorldPickBlock(iceStack, targetPos, schematicWorld, client);
-        InteractionHand hand = fi.dy.masa.litematica.util.EntityUtils.getUsedHandForItem(client.player, iceStack);
+        InteractionHand hand = EntityUtils.getUsedHandForItem(client.player, iceStack);
         if (hand == null) {
             return InteractionResult.FAIL;
         }
@@ -89,6 +127,31 @@ public final class QuickLitematicaEasyPlaceInteractions {
         InteractionResult result = client.gameMode.useItemOn(client.player, hand, placementHit);
         QuickLitematicaEasyPlaceAccess.swingHandIfSuccess(client, hand, result);
         return result == InteractionResult.FAIL ? InteractionResult.FAIL : InteractionResult.SUCCESS;
+    }
+
+    private static boolean canPourWaterInto(Minecraft client, BlockPos targetPos) {
+        HitResult hit = client.hitResult;
+        if (!QuickFreeCameraInteractions.shouldOverrideCrosshair(client)) {
+            Vec3 eye = client.player.getEyePosition();
+            Vec3 aim = client.player.calculateViewVector(client.player.getXRot(), client.player.getYRot());
+            hit = client.level.clip(new ClipContext(
+                    eye,
+                    eye.add(aim.scale(client.player.blockInteractionRange())),
+                    ClipContext.Block.OUTLINE,
+                    ClipContext.Fluid.NONE,
+                    client.player
+            ));
+        }
+        if (!(hit instanceof BlockHitResult blockHit) || blockHit.getType() != HitResult.Type.BLOCK
+                || !blockHit.getBlockPos().relative(blockHit.getDirection()).equals(targetPos)) {
+            return false;
+        }
+
+        // 水桶优先给被点中的可含水方块注水，必须排除会截留水的支撑面。
+        BlockState clicked = client.level.getBlockState(blockHit.getBlockPos());
+        return client.player.isShiftKeyDown() || !(clicked.getBlock() instanceof LiquidBlockContainer container
+                && (clicked.canBeReplaced(Fluids.WATER)
+                        || container.canPlaceLiquid(client.player, client.level, blockHit.getBlockPos(), clicked, Fluids.WATER)));
     }
 
     private static boolean isSourceWater(BlockState state) {

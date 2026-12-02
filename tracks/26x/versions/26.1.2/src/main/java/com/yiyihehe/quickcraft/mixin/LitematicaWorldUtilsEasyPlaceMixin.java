@@ -14,11 +14,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(value = WorldUtils.class, remap = false)
 public class LitematicaWorldUtilsEasyPlaceMixin {
     @Inject(method = "doEasyPlaceAction", at = @At("HEAD"), cancellable = true, remap = false)
-    private static void quickcraft$placeIceOverProjectedSourceWater(
+    private static void quickcraft$placeProjectedSourceWater(
             Minecraft client,
             CallbackInfoReturnable<InteractionResult> cir
     ) {
-        InteractionResult result = QuickLitematicaEasyPlaceInteractions.placeIceOverProjectedSourceWater(client);
+        InteractionResult result = QuickLitematicaEasyPlaceInteractions.placeProjectedSourceWater(client, true);
         if (result != null) {
             cir.setReturnValue(result);
         }

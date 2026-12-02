@@ -59,8 +59,12 @@ public abstract class LitematicaEasyPlaceUtilsMixin {
     }
 
     @Inject(method = "handleEasyPlace", at = @At("HEAD"), cancellable = true, remap = false)
-    private static void quickcraft$restockBeforeRewrittenEasyPlace(CallbackInfoReturnable<InteractionResult> cir) {
-        if (QuickLitematicaShulkerMaterialRestock.requestMaterialForEasyPlaceTarget(Minecraft.getInstance())) {
+    private static void quickcraft$handleMaterialsBeforeRewrittenEasyPlace(CallbackInfoReturnable<InteractionResult> cir) {
+        Minecraft client = Minecraft.getInstance();
+        InteractionResult result = QuickLitematicaEasyPlaceInteractions.placeProjectedSourceWater(client, false);
+        if (result != null) {
+            cir.setReturnValue(result);
+        } else if (QuickLitematicaShulkerMaterialRestock.requestMaterialForEasyPlaceTarget(client)) {
             cir.setReturnValue(InteractionResult.FAIL);
         }
     }
