@@ -608,7 +608,7 @@ public final class QuickTransfer implements ClientModInitializer {
         }
 
         if (isRepeatableResult(screen.getMenu(), hoveredSlot)) {
-            quickMoveResult(client, screen, hoveredSlot);
+            quickMoveResult(client, screen, hoveredSlot, false);
         } else {
             quickMoveSlot(screen, hoveredSlot);
         }
@@ -621,11 +621,49 @@ public final class QuickTransfer implements ClientModInitializer {
                 || ((handler instanceof LoomMenu || handler instanceof SmithingMenu) && slot.index == 3);
     }
 
-    private static void quickMoveResult(Minecraft client, AbstractContainerScreen<?> screen, Slot source) {
+    static boolean handleVanillaQuickMove(Minecraft client, AbstractContainerScreen<?> screen, Slot source) {
+        if (screen instanceof CreativeModeInventoryScreen || !source.hasItem()) {
+            return false;
+        }
+        AbstractContainerMenu handler = screen.getMenu();
+        boolean fromStorage = isPlayerStorageSlot(source);
+        boolean fromHotbar = isPlayerHotbarSlot(source);
+        if (!fromStorage && client.hasSingleplayerServer()) {
+            return false;
+        }
+        if (handler.slots.stream().noneMatch(target -> target != source
+                && QuickContainerLock.isLockedSlot(handler, target)
+                && (fromStorage ? !isPlayerStorageSlot(target) || isPlayerHotbarSlot(target) != fromHotbar
+                        : isPlayerStorageSlot(target)))) {
+            return false;
+        }
+        if (!handler.getCarried().isEmpty() || QuickContainerLock.isLockedSlot(handler, source)) {
+            // 显式转移需要空光标，且不能把有手动权限的源格放行给服务端自动选择落点。
+            return true;
+        }
+        if (isRepeatableResult(handler, source)) {
+            quickMoveResult(client, screen, source, true);
+        } else {
+            quickMoveSlot(screen, source, true);
+        }
+        return true;
+    }
+
+    private static void quickMoveResult(
+            Minecraft client,
+            AbstractContainerScreen<?> screen,
+            Slot source,
+            boolean vanillaInput
+    ) {
         cancelResultTransfer();
         AbstractContainerMenu handler = screen.getMenu();
+        boolean craftingOutput = source instanceof ResultSlot
+                && (handler instanceof CraftingMenu || handler instanceof InventoryMenu)
+                && handler.getCarried().isEmpty();
         if (client.hasSingleplayerServer() || handler.slots.stream().noneMatch(
-                slot -> isPlayerStorageSlot(slot) && QuickContainerLock.isLockedSlot(handler, slot)
+                slot -> isPlayerStorageSlot(slot)
+                        && QuickContainerLock.isLockedSlot(handler, slot)
+                        && (!craftingOutput || couldCraftingResultUseSlot(slot, source.getItem()))
         )) {
             client.gameMode.handleContainerInput(
                     handler.containerId,
@@ -638,20 +676,29 @@ public final class QuickTransfer implements ClientModInitializer {
         }
 
         // 远程服务端自行选择 QUICK_MOVE 落点，显式取放才能避开客户端的锁格。
-        moveResultRound(client, screen, source, source.getItem().copy());
+        moveResultRound(client, screen, source, source.getItem().copy(), vanillaInput);
+    }
+
+    static boolean couldCraftingResultUseSlot(Slot slot, ItemStack result) {
+        ItemStack existing = slot.getItem();
+        // 原版会连续领取同类产物，后续产物的组件可能变化，因此这里按物品类型判断。
+        return existing.isEmpty() || (ItemStack.isSameItem(existing, result)
+                && existing.getCount() < slot.getMaxStackSize(existing));
     }
 
     private static void moveResultRound(
             Minecraft client,
             AbstractContainerScreen<?> screen,
             Slot source,
-            ItemStack result
+            ItemStack result,
+            boolean vanillaInput
     ) {
         if (QuickSlotTransfer.moveResultWithPickup(client, screen.getMenu(), source.index)) {
             pendingResultTransfer = new ResultTransfer(
                     screen,
                     source,
                     result,
+                    vanillaInput,
                     System.nanoTime() + RESULT_SYNC_TIMEOUT_NANOS
             );
         }
@@ -662,7 +709,7 @@ public final class QuickTransfer implements ClientModInitializer {
         if (transfer == null) {
             return;
         }
-        if (getCurrentScreen(client) != transfer.screen() || (!canUseQuickTransfer(client, transfer.screen())
+        if (client.player == null || client.gameMode == null || getCurrentScreen(client) != transfer.screen() || (!transfer.vanillaInput() && !canUseQuickTransfer(client, transfer.screen())
                 && !canUseScrollTransfer(client, transfer.screen())) || client.player.containerMenu != transfer.screen()
                         .getMenu() || System.nanoTime() - transfer.syncDeadline() >= 0) {
             cancelResultTransfer();
@@ -675,7 +722,7 @@ public final class QuickTransfer implements ClientModInitializer {
 
         cancelResultTransfer();
         if (ItemStack.isSameItem(transfer.result(), next)) {
-            moveResultRound(client, transfer.screen(), transfer.source(), transfer.result());
+            moveResultRound(client, transfer.screen(), transfer.source(), transfer.result(), transfer.vanillaInput());
         }
     }
 
@@ -683,10 +730,20 @@ public final class QuickTransfer implements ClientModInitializer {
         pendingResultTransfer = null;
     }
 
-    private record ResultTransfer(AbstractContainerScreen<?> screen, Slot source, ItemStack result, long syncDeadline) {
+    private record ResultTransfer(
+            AbstractContainerScreen<?> screen,
+            Slot source,
+            ItemStack result,
+            boolean vanillaInput,
+            long syncDeadline
+    ) {
     }
 
     private static void quickMoveSlot(AbstractContainerScreen<?> screen, Slot slot) {
+        quickMoveSlot(screen, slot, false);
+    }
+
+    private static void quickMoveSlot(AbstractContainerScreen<?> screen, Slot slot, boolean forceExplicit) {
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.gameMode == null) {
             return;
@@ -699,7 +756,7 @@ public final class QuickTransfer implements ClientModInitializer {
         boolean fromPlayer = isPlayerStorageSlot(slot);
         boolean fromHotbar = isPlayerHotbarSlot(slot);
         boolean localServer = client.hasSingleplayerServer();
-        if (localServer && (!fromPlayer || handler instanceof CraftingMenu)) {
+        if (!forceExplicit && localServer && (!fromPlayer || handler instanceof CraftingMenu)) {
             client.gameMode.handleContainerInput(
                     handler.containerId,
                     slot.index,
@@ -745,7 +802,7 @@ public final class QuickTransfer implements ClientModInitializer {
                 return;
             }
         }
-        boolean playerStorageOnly = fromPlayer && (!canMoveFromPlayerStorage(handler) || (!localServer
+        boolean playerStorageOnly = fromPlayer && (!canMoveFromPlayerStorage(handler) || ((!localServer || forceExplicit)
                 && usesPlayerStorageFallback(client, handler, slot.getItem())));
         QuickSlotTransfer.quickMove(client, handler, slot.index, target -> {
             if (!fromPlayer) {
@@ -755,7 +812,7 @@ public final class QuickTransfer implements ClientModInitializer {
                 return !isPlayerStorageSlot(target);
             }
             return fromHotbar ? isPlayerMainInventorySlot(target) : isPlayerHotbarSlot(target);
-        }, !fromPlayer && !returnsInputInForwardOrder(handler, slot));
+        }, !fromPlayer && !returnsInputInForwardOrder(handler, slot), forceExplicit);
     }
 
     private static boolean usesPlayerStorageFallback(Minecraft client, AbstractContainerMenu handler, ItemStack stack) {

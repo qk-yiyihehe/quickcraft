@@ -1,16 +1,44 @@
 package com.yiyihehe.quickcraft;
 
-import com.yiyihehe.quickcraft.render.QuickCrossBoxSortStatus;
-
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.yiyihehe.quickcraft.compat.QuickLargeBarrel;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
+import com.yiyihehe.quickcraft.crafting.QuickCraftRecipeLockAccess;
 import com.yiyihehe.quickcraft.mixin.CreativeSlotAccessor;
+import com.yiyihehe.quickcraft.render.QuickCrossBoxSortStatus;
+import com.yiyihehe.quickcraft.sort.QuickCrossBoxSortSessions;
 import fi.dy.masa.malilib.event.InputEventHandler;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.AbstractFurnaceMenu;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.ShulkerBoxMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.display.RecipeDisplayId;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ChestBlock;
@@ -18,37 +46,14 @@ import net.minecraft.world.level.block.EnderChestBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.ChestType;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.inventory.ChestMenu;
-import net.minecraft.world.inventory.InventoryMenu;
-import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ShulkerBoxMenu;
-import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.inventory.ContainerInput;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.Level;
 
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -387,7 +392,7 @@ public final class QuickContainerLock implements ClientModInitializer {
             int guiTop
     ) {
         clearSlotLockDrag();
-        if (!shouldShowSlotLocks(screen)) {
+        if (!hasAnyLockableSlot(screen)) {
             return false;
         }
 
@@ -414,7 +419,7 @@ public final class QuickContainerLock implements ClientModInitializer {
         }
         if (getCurrentScreen(client) != slotLockDragScreen || !QuickCraftKeyBindings.isHotkeyDown(
                 QuickCraftConfigs.Hotkeys.SLOT_LOCK.getKeybind()
-        ) || !shouldShowSlotLocks(slotLockDragScreen)) {
+        ) || !hasAnyLockableSlot(slotLockDragScreen)) {
             clearSlotLockDrag();
             return false;
         }
@@ -555,11 +560,25 @@ public final class QuickContainerLock implements ClientModInitializer {
             ContainerInput actionType,
             Runnable click
     ) {
+        Minecraft client = Minecraft.getInstance();
+        AbstractContainerMenu handler = screen.getMenu();
+        boolean manual = QuickClientScreenAccess.currentScreen(client) == screen && QuickCraftConfigs.areManualLockedSlotInteractionsAllowed();
+        if (QuickClientScreenAccess.currentScreen(client) == screen && !QuickCrossBoxSortSessions.INSTANCE.blocksInventoryClicks()) {
+            Slot slot = getSlot(handler, slotId);
+            if (slot != null && actionType == ContainerInput.QUICK_MOVE
+                    && QuickTransfer.handleVanillaQuickMove(client, screen, slot)) {
+                return;
+            }
+            if (slot != null && !(screen instanceof CreativeModeInventoryScreen) && actionType == ContainerInput.PICKUP_ALL
+                    && !shouldBlockClick(handler, slot, button, actionType, manual)
+                    && QuickSlotTransfer.collectUnlockedStacks(client, handler, slot, button)) {
+                return;
+            }
+        }
+
         ManualSlotClick previousClick = pendingManualClick;
         Boolean previousPermission = manualSlotTakePermission;
-        boolean manual = getCurrentScreen(Minecraft.getInstance()) == screen && QuickCraftConfigs
-                .areManualLockedSlotInteractionsAllowed();
-        pendingManualClick = manual ? new ManualSlotClick(screen.getMenu(), slotId, button, actionType) : null;
+        pendingManualClick = manual ? new ManualSlotClick(handler, slotId, button, actionType) : null;
         // 创造界面直接操作菜单，只有普通容器点击会进入客户端交互管理器。
         manualSlotTakePermission = screen instanceof CreativeModeInventoryScreen ? manual : null;
         try {
@@ -614,6 +633,51 @@ public final class QuickContainerLock implements ClientModInitializer {
             return;
         }
         click.run();
+    }
+
+    public static boolean shouldProtectRecipePlacement(int containerId, RecipeDisplayId recipe) {
+        Minecraft client = Minecraft.getInstance();
+        if (client.player == null) {
+            return false;
+        }
+        AbstractContainerMenu handler = client.player.containerMenu;
+        if (handler == null || handler.containerId != containerId) {
+            return false;
+        }
+        int inputCount = switch (handler) {
+            case CraftingMenu ignored -> 9;
+            case InventoryMenu ignored -> 4;
+            case AbstractFurnaceMenu ignored -> 2;
+            default -> 0;
+        };
+        if (inputCount == 0 || handler.slots.stream().noneMatch(
+                slot -> isPlayerStorageSlot(slot) && isLockedSlot(handler, slot)
+        )) {
+            return false;
+        }
+
+        Predicate<ItemStack> ingredient = QuickCraftRecipeLockAccess.ingredients(client, recipe);
+        for (Slot slot : handler.slots) {
+            if (!isPlayerStorageSlot(slot) || !isLockedSlot(handler, slot)) {
+                continue;
+            }
+            ItemStack existing = slot.getItem();
+            if (!existing.isEmpty() && ingredient.test(existing)) {
+                sendStatusMessage(client, Component.translatable("quickcraft.message.container_lock.recipe_blocked"));
+                return true;
+            }
+            // 原版配方放置也可能把旧网格退回背包。熔炉归还输入或产物，保留燃料格。
+            for (int i = 0; i < inputCount; i++) {
+                int inputSlot = handler instanceof AbstractFurnaceMenu ? i * 2 : i + 1;
+                ItemStack returned = handler.getSlot(inputSlot).getItem();
+                if (!returned.isEmpty() && (existing.isEmpty() || (ItemStack.isSameItemSameComponents(returned, existing)
+                        && existing.getCount() < slot.getMaxStackSize(existing)))) {
+                    sendStatusMessage(client, Component.translatable("quickcraft.message.container_lock.recipe_blocked"));
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public static boolean shouldBlockSlotTake(Slot slot, Player player) {
@@ -1200,16 +1264,33 @@ public final class QuickContainerLock implements ClientModInitializer {
 
     private static void bindPendingContainer(Minecraft client, AbstractContainerMenu handler) {
         String key = pendingContainerKey;
-        if (pendingBlockPos != null && pendingBlockWorld == client.level && QuickLargeBarrel.hasSixRows(handler)) {
-            QuickLargeBarrel pair = QuickLargeBarrel.findPair(pendingBlockWorld, pendingBlockPos);
+        if (pendingBlockPos != null && pendingBlockWorld == client.level) {
+            key = pairedContainerKey(handler, client.level, pendingBlockPos, key);
+        }
+        setCurrentScreenHandler(handler, key);
+        clearPendingContainerOpen();
+    }
+
+    static void bindOpenedBlockContainer(Minecraft client, AbstractContainerMenu handler, BlockHitResult hit) {
+        if (!isContainerSlotLockSupportedHandler(handler)) {
+            return;
+        }
+        String key = getSupportedContainerKey(client, hit);
+        if (key != null) {
+            setCurrentScreenHandler(handler, pairedContainerKey(handler, client.level, hit.getBlockPos(), key));
+        }
+    }
+
+    private static String pairedContainerKey(AbstractContainerMenu handler, Level world, BlockPos pos, String key) {
+        if (QuickLargeBarrel.hasSixRows(handler)) {
+            QuickLargeBarrel pair = QuickLargeBarrel.findPair(world, pos);
             if (pair != null) {
-                String dimension = pendingBlockWorld.dimension().identifier().toString();
+                String dimension = world.dimension().identifier().toString();
                 key = dimension + "#double_barrel#" + pair.first().asLong() + "#" + pair.second().asLong();
                 migrateLegacyPairedContainerLocks(dimension, pair.first(), pair.second(), key, true);
             }
         }
-        setCurrentScreenHandler(handler, key);
-        clearPendingContainerOpen();
+        return key;
     }
 
     private static String getSupportedContainerKey(Minecraft client, BlockHitResult blockHitResult) {
@@ -1311,7 +1392,7 @@ public final class QuickContainerLock implements ClientModInitializer {
         return client.mouseHandler.getScaledYPos(client.getWindow());
     }
 
-    private static void sendStatusMessage(Minecraft client, Component message) {
+    static void sendStatusMessage(Minecraft client, Component message) {
         if (client != null && client.player != null) {
             QuickCrossBoxSortStatus.show(message);
         }

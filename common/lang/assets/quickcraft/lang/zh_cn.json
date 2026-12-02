@@ -464,6 +464,8 @@
   "quickcraft.message.sort.incomplete": "整理未完成，请手动放下光标上的物品",
   "quickcraft.message.fill_container.not_insertable": "物品无法放入容器，未移动背包物品",
   "quickcraft.message.container_lock.blocked": "容器已上锁，无法%s",
+  "quickcraft.message.container_lock.recipe_blocked": "配方书自动摆放可能使用锁格，请手动放入材料。",
+  "quickcraft.message.container_lock.collect_needs_space": "双击收集需要一个未锁定的空格来暂存光标物品。",
   "quickcraft.message.trade.no_favorite_saved": "还没有收藏交易，按快捷键收藏当前交易",
   "quickcraft.message.trade.current_villager_no_favorite": "这个村民没有收藏交易",
   "quickcraft.message.trade.blocked": "材料不足或背包已满，无法交易",

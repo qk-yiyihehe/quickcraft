@@ -16,7 +16,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(QuickCraftMinecraftTestBootstrap.class)
 class QuickContainerLockDragTest {
     @Test
-    void togglesEachSlotOnceAndStopsOnReleaseOrScreenChange() {
+    void togglesWithoutAnOverlayAndStopsOnReleaseOrScreenChange() {
         var client = mock(Minecraft.class);
         client.player = mock(LocalPlayer.class);
         var player = client.player;
@@ -27,7 +27,7 @@ class QuickContainerLockDragTest {
         var first = handler.slots.get(27);
         var second = handler.slots.get(28);
         boolean overlayVisible = QuickCraftConfigs.ContainerTools.SHOW_SLOT_LOCK_OVERLAY.getBooleanValue();
-        QuickCraftConfigs.ContainerTools.SHOW_SLOT_LOCK_OVERLAY.setBooleanValue(true);
+        QuickCraftConfigs.ContainerTools.SHOW_SLOT_LOCK_OVERLAY.setBooleanValue(false);
         QuickContainerLock.clearPersistentState();
 
         try (var minecraft = mockStatic(Minecraft.class);
@@ -38,6 +38,7 @@ class QuickContainerLockDragTest {
             screens.when(() -> QuickClientScreenAccess.currentScreen(client)).thenReturn(screen);
             input.when(() -> QuickCraftKeyBindings.isHotkeyDown(QuickCraftConfigs.Hotkeys.SLOT_LOCK.getKeybind()))
                     .thenReturn(true);
+            assertThat(QuickContainerLock.shouldShowSlotLocks(screen)).isFalse();
             QuickContainerLock.handleSlotLockHotkey(screen, first.x + 1, first.y + 1, 0, 0);
             QuickContainerLock.handleSlotLockDrag(client, second.x + 1, second.y + 1);
             QuickContainerLock.handleSlotLockDrag(client, first.x + 1, first.y + 1);

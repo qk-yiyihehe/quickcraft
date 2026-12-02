@@ -464,6 +464,8 @@
   "quickcraft.message.sort.incomplete": "Sorting incomplete; put down the carried item manually",
   "quickcraft.message.fill_container.not_insertable": "The item cannot be inserted into the container; inventory was not moved",
   "quickcraft.message.container_lock.blocked": "This container is locked; cannot %s",
+  "quickcraft.message.container_lock.recipe_blocked": "The recipe book may use locked slots. Place the ingredients manually.",
+  "quickcraft.message.container_lock.collect_needs_space": "Double-click collection needs an unlocked empty slot to hold the cursor stack.",
   "quickcraft.message.trade.no_favorite_saved": "No favorite trade yet; use the hotkey to favorite the current trade",
   "quickcraft.message.trade.current_villager_no_favorite": "This villager has no favorite trade",
   "quickcraft.message.trade.blocked": "Not enough materials or inventory is full; trade failed",

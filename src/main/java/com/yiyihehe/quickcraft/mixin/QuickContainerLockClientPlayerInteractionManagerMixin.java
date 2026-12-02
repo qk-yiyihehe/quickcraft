@@ -9,6 +9,9 @@ import com.yiyihehe.quickcraft.QuickTransfer;
 import com.yiyihehe.quickcraft.sort.QuickCrossBoxSortSessions;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.client.network.ClientPlayNetworkHandler;
+import net.minecraft.network.packet.Packet;
+import net.minecraft.network.packet.c2s.play.CraftRequestC2SPacket;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.screen.slot.SlotActionType;
 import org.spongepowered.asm.mixin.Mixin;
@@ -25,6 +28,23 @@ public class QuickContainerLockClientPlayerInteractionManagerMixin {
     @Inject(method = { "clickRecipe", "clickButton" }, at = @At("HEAD"))
     private void quickcraft$cancelResultTransferOnRecipeSelection(CallbackInfo ci) {
         QuickTransfer.cancelResultTransfer();
+    }
+
+    @WrapOperation(
+            method = "clickRecipe",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lnet/minecraft/client/network/ClientPlayNetworkHandler;sendPacket(Lnet/minecraft/network/packet/Packet;)V"))
+    private void quickcraft$protectLockedRecipeMaterials(
+            ClientPlayNetworkHandler connection,
+            Packet<?> packet,
+            Operation<Void> original
+    ) {
+        if (!(packet instanceof CraftRequestC2SPacket recipe) || !QuickContainerLock.shouldProtectRecipePlacement(
+                recipe
+        )) {
+            original.call(connection, packet);
+        }
     }
 
     @Inject(method = "clickSlot", at = @At("HEAD"), cancellable = true)

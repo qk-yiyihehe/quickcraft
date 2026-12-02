@@ -9,6 +9,7 @@ import net.minecraft.screen.CartographyTableScreenHandler;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.screen.slot.Slot;
 import net.minecraft.screen.slot.SlotActionType;
+import net.minecraft.text.Text;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -86,6 +87,18 @@ public final class QuickSlotTransfer {
         );
     }
 
+    static void quickMove(
+            MinecraftClient client,
+            ScreenHandler handler,
+            int sourceId,
+            Predicate<Slot> destination,
+            boolean reverse,
+            boolean forceExplicit
+    ) {
+        quickMove(client, handler, sourceId, destination, reverse,
+                slot -> QuickContainerLock.isLockedSlot(handler, slot), forceExplicit);
+    }
+
     public static void quickMove(
             MinecraftClient client,
             ScreenHandler handler,
@@ -93,6 +106,18 @@ public final class QuickSlotTransfer {
             Predicate<Slot> destination,
             boolean reverse,
             Predicate<Slot> locked
+    ) {
+        quickMove(client, handler, sourceId, destination, reverse, locked, false);
+    }
+
+    private static void quickMove(
+            MinecraftClient client,
+            ScreenHandler handler,
+            int sourceId,
+            Predicate<Slot> destination,
+            boolean reverse,
+            Predicate<Slot> locked,
+            boolean forceExplicit
     ) {
         if (client.player == null || client.interactionManager == null || !handler.getCursorStack().isEmpty()) {
             return;
@@ -105,7 +130,7 @@ public final class QuickSlotTransfer {
                 hasLock |= locked.test(slot);
             }
         }
-        if (!hasLock) {
+        if (!hasLock && !forceExplicit) {
             client.interactionManager.clickSlot(handler.syncId, sourceId, 0, SlotActionType.QUICK_MOVE, client.player);
             return;
         }
@@ -150,6 +175,72 @@ public final class QuickSlotTransfer {
             return false;
         }
         moveWithPickup(client, handler, source.id, targets, slot -> QuickContainerLock.isLockedSlot(handler, slot));
+        return true;
+    }
+
+    static boolean collectUnlockedStacks(MinecraftClient client, ScreenHandler menu, Slot anchor, int button) {
+        ItemStack carried = menu.getCursorStack();
+        if (client.player == null || carried.isEmpty() || carried.getCount() >= carried.getMaxCount()
+                || (anchor.hasStack() && anchor.canTakeItems(client.player))) {
+            return false;
+        }
+        List<Slot> sources = new ArrayList<>();
+        Slot buffer = null;
+        boolean hasLockedMatch = false;
+        for (Slot slot : menu.slots) {
+            boolean locked = QuickContainerLock.isLockedSlot(menu, slot);
+            if (slot.hasStack() && ScreenHandler.canInsertItemIntoSlot(slot, carried, true)
+                    && menu.canInsertIntoSlot(carried, slot)) {
+                if (locked) {
+                    hasLockedMatch = true;
+                } else if (slot.canTakeItems(client.player) && slot.canInsert(slot.getStack())) {
+                    sources.add(slot);
+                }
+            } else if (buffer == null && !locked && !slot.hasStack() && isPlayerStorageSlot(slot)
+                    && slot.canInsert(carried) && slot.getMaxItemCount(carried) >= carried.getMaxCount()) {
+                buffer = slot;
+            }
+        }
+        if (!hasLockedMatch) {
+            return false;
+        }
+        if (sources.isEmpty()) {
+            return true;
+        }
+        if (buffer == null && !anchor.hasStack() && !QuickContainerLock.isLockedSlot(menu, anchor)
+                && anchor.canInsert(carried) && anchor.getMaxItemCount(carried) >= carried.getMaxCount()) {
+            buffer = anchor;
+        }
+        if (buffer == null) {
+            QuickContainerLock.sendStatusMessage(client, Text.translatable(
+                    "quickcraft.message.container_lock.collect_needs_space"
+            ));
+            return true;
+        }
+
+        // 原版双击会让服务端自行选来源。暂存光标堆叠后逐个操作明确的未锁槽。
+        click(client, menu, buffer, 0);
+        if (!menu.getCursorStack().isEmpty()) {
+            return true;
+        }
+        if (button != 0) {
+            Collections.reverse(sources);
+        }
+        for (boolean fullPass : new boolean[] { false, true }) {
+            for (Slot source : sources) {
+                ItemStack stack = source.getStack();
+                if (!stack.isEmpty() && (stack.getCount() >= stack.getMaxCount()) == fullPass) {
+                    int remaining = buffer.getMaxItemCount(carried) - buffer.getStack().getCount();
+                    if (remaining <= 0) {
+                        break;
+                    }
+                    moveAmount(client, menu, source, buffer, remaining);
+                }
+            }
+        }
+        if (menu.getCursorStack().isEmpty()) {
+            click(client, menu, buffer, 0);
+        }
         return true;
     }
 

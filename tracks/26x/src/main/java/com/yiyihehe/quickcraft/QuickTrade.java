@@ -532,30 +532,9 @@ public final class QuickTrade implements ClientModInitializer {
             MerchantOffer offer,
             boolean dropOutput
     ) {
-        ItemStack first = offer.getCostA();
-        ItemStack second = offer.getCostB();
-        MerchantOffer[] serverOrder = currentOrderState != null && currentOrderState.offers() == handler.getOffers()
-                ? currentOrderState.originalOffers()
-                : handler.getOffers().toArray(MerchantOffer[]::new);
-        MerchantOffer matched = null;
-        for (MerchantOffer candidate : serverOrder) {
-            if (candidate.satisfiedBy(first, second)) {
-                matched = candidate;
-                break;
-            }
-        }
-        if (matched != offer) {
-            return TradeResult.LOCKED_PAYMENT_AMBIGUOUS;
-        }
-        var connection = client.getConnection();
-        if (!handler.getCarried().isEmpty() || connection == null) {
-            return TradeResult.BLOCKED;
-        }
-        // 原版对 -1 不执行自动补料；清除选中提示后，只发送明确来源的取放。
-        connection.send(new ServerboundSelectTradePacket(-1));
-        handler.setSelectionHint(tradeIndex);
-        if (!clearExplicitPayments(client, handler)) {
-            return TradeResult.BLOCKED;
+        TradeResult preparation = prepareExplicitPayments(client, handler, tradeIndex, offer);
+        if (preparation != TradeResult.COMPLETE) {
+            return preparation;
         }
         try {
             for (int attempt = 0; attempt < MAX_BATCH_TRADES && !offer.isOutOfStock(); attempt++) {
@@ -580,6 +559,41 @@ public final class QuickTrade implements ClientModInitializer {
         } finally {
             clearExplicitPayments(client, handler);
         }
+    }
+
+    private static TradeResult prepareExplicitPayments(
+            Minecraft client,
+            MerchantMenu handler,
+            int tradeIndex,
+            MerchantOffer offer
+    ) {
+        ItemStack first = offer.getCostA();
+        ItemStack second = offer.getCostB();
+        MerchantOffer[] serverOrder = currentOrderState != null && currentOrderState.offers() == handler.getOffers()
+                ? currentOrderState.originalOffers()
+                : handler.getOffers().toArray(MerchantOffer[]::new);
+        MerchantOffer matched = null;
+        for (MerchantOffer candidate : serverOrder) {
+            if (candidate.satisfiedBy(first, second)) {
+                matched = candidate;
+                break;
+            }
+        }
+        if (matched != offer) {
+            return TradeResult.LOCKED_PAYMENT_AMBIGUOUS;
+        }
+        var connection = client.getConnection();
+        if (client.player == null || client.gameMode == null || !handler.getCarried().isEmpty()
+                || connection == null) {
+            return TradeResult.BLOCKED;
+        }
+        // 原版对 -1 不执行自动补料；清除选中提示后，只发送明确来源的取放。
+        connection.send(new ServerboundSelectTradePacket(-1));
+        handler.setSelectionHint(tradeIndex);
+        if (!clearExplicitPayments(client, handler)) {
+            return TradeResult.BLOCKED;
+        }
+        return TradeResult.COMPLETE;
     }
 
     private static boolean clearExplicitPayments(Minecraft client, MerchantMenu handler) {
@@ -681,12 +695,28 @@ public final class QuickTrade implements ClientModInitializer {
         if (displayTradeIndex < 0) {
             return;
         }
-        int serverTradeIndex = toServerTradeIndex(screen, displayTradeIndex);
+        Minecraft client = Minecraft.getInstance();
+        MerchantOffer offer = getOffer(handler.getOffers(), displayTradeIndex);
+        if (offer != null && needsExplicitPayments(handler, offer)) {
+            TradeResult preparation = prepareExplicitPayments(client, handler, displayTradeIndex, offer);
+            if (preparation == TradeResult.LOCKED_PAYMENT_AMBIGUOUS) {
+                sendStatusMessage(client, Component.translatable("quickcraft.message.trade.locked_payment_ambiguous"));
+                return;
+            }
+            if (preparation != TradeResult.COMPLETE) {
+                return;
+            }
+            if (!offer.isOutOfStock()) {
+                fillExplicitPayment(client, handler, 0, offer.getCostA());
+                fillExplicitPayment(client, handler, 1, offer.getCostB());
+            }
+            return;
+        }
 
+        int serverTradeIndex = toServerTradeIndex(screen, displayTradeIndex);
         handler.setSelectionHint(displayTradeIndex);
         handler.tryMoveItems(displayTradeIndex);
 
-        Minecraft client = Minecraft.getInstance();
         ClientPacketListener connection = client.getConnection();
         if (connection != null) {
             connection.send(new ServerboundSelectTradePacket(serverTradeIndex));

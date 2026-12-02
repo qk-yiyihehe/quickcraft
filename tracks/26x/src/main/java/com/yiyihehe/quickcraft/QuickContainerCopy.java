@@ -488,6 +488,9 @@ public final class QuickContainerCopy implements ClientModInitializer {
             return;
         }
 
+        if (continuousTask.target.hitResult() instanceof BlockHitResult hit) {
+            QuickContainerLock.bindOpenedBlockContainer(client, handler, hit);
+        }
         continuousTask.stage = ContinuousStage.FILL_TARGET;
         continuousTask.ticks = 0;
     }

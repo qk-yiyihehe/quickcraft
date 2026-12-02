@@ -1,13 +1,14 @@
 package com.yiyihehe.quickcraft;
 
-import com.yiyihehe.quickcraft.render.QuickCrossBoxSortStatus;
-
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.yiyihehe.quickcraft.compat.QuickLargeBarrel;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
+import com.yiyihehe.quickcraft.crafting.QuickCraftRecipeLockAccess;
 import com.yiyihehe.quickcraft.mixin.CreativeSlotAccessor;
+import com.yiyihehe.quickcraft.render.QuickCrossBoxSortStatus;
+import com.yiyihehe.quickcraft.sort.QuickCrossBoxSortSessions;
 import fi.dy.masa.malilib.event.InputEventHandler;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -28,6 +29,9 @@ import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.BlockItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.network.packet.c2s.play.CraftRequestC2SPacket;
+import net.minecraft.screen.AbstractFurnaceScreenHandler;
+import net.minecraft.screen.CraftingScreenHandler;
 import net.minecraft.screen.GenericContainerScreenHandler;
 import net.minecraft.screen.PlayerScreenHandler;
 import net.minecraft.screen.ScreenHandler;
@@ -47,6 +51,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -383,7 +388,7 @@ public final class QuickContainerLock implements ClientModInitializer {
             int guiTop
     ) {
         clearSlotLockDrag();
-        if (!shouldShowSlotLocks(screen)) {
+        if (!hasAnyLockableSlot(screen)) {
             return false;
         }
 
@@ -410,7 +415,7 @@ public final class QuickContainerLock implements ClientModInitializer {
         }
         if (client.currentScreen != slotLockDragScreen || !QuickCraftKeyBindings.isHotkeyDown(
                 QuickCraftConfigs.Hotkeys.SLOT_LOCK.getKeybind()
-        ) || !shouldShowSlotLocks(slotLockDragScreen)) {
+        ) || !hasAnyLockableSlot(slotLockDragScreen)) {
             clearSlotLockDrag();
             return false;
         }
@@ -546,11 +551,25 @@ public final class QuickContainerLock implements ClientModInitializer {
             SlotActionType actionType,
             Runnable click
     ) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        ScreenHandler handler = screen.getScreenHandler();
+        boolean manual = client.currentScreen == screen && QuickCraftConfigs.areManualLockedSlotInteractionsAllowed();
+        if (client.currentScreen == screen && !QuickCrossBoxSortSessions.INSTANCE.blocksInventoryClicks()) {
+            Slot slot = getSlot(handler, slotId);
+            if (slot != null && actionType == SlotActionType.QUICK_MOVE
+                    && QuickTransfer.handleVanillaQuickMove(client, screen, slot)) {
+                return;
+            }
+            if (slot != null && !(screen instanceof CreativeInventoryScreen) && actionType == SlotActionType.PICKUP_ALL
+                    && !shouldBlockClick(handler, slot, button, actionType, manual)
+                    && QuickSlotTransfer.collectUnlockedStacks(client, handler, slot, button)) {
+                return;
+            }
+        }
+
         ManualSlotClick previousClick = pendingManualClick;
         Boolean previousPermission = manualSlotTakePermission;
-        boolean manual = MinecraftClient.getInstance().currentScreen == screen && QuickCraftConfigs
-                .areManualLockedSlotInteractionsAllowed();
-        pendingManualClick = manual ? new ManualSlotClick(screen.getScreenHandler(), slotId, button, actionType) : null;
+        pendingManualClick = manual ? new ManualSlotClick(handler, slotId, button, actionType) : null;
         // 创造界面直接操作菜单，只有普通容器点击会进入客户端交互管理器。
         manualSlotTakePermission = screen instanceof CreativeInventoryScreen ? manual : null;
         try {
@@ -605,6 +624,51 @@ public final class QuickContainerLock implements ClientModInitializer {
             return;
         }
         click.run();
+    }
+
+    public static boolean shouldProtectRecipePlacement(CraftRequestC2SPacket recipe) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null) {
+            return false;
+        }
+        ScreenHandler handler = client.player.currentScreenHandler;
+        if (handler == null || handler.syncId != QuickCraftRecipeLockAccess.containerId(recipe)) {
+            return false;
+        }
+        int inputCount = switch (handler) {
+            case CraftingScreenHandler ignored -> 9;
+            case PlayerScreenHandler ignored -> 4;
+            case AbstractFurnaceScreenHandler ignored -> 2;
+            default -> 0;
+        };
+        if (inputCount == 0 || handler.slots.stream().noneMatch(
+                slot -> isPlayerStorageSlot(slot) && isLockedSlot(handler, slot)
+        )) {
+            return false;
+        }
+
+        Predicate<ItemStack> ingredient = QuickCraftRecipeLockAccess.ingredients(client, recipe);
+        for (Slot slot : handler.slots) {
+            if (!isPlayerStorageSlot(slot) || !isLockedSlot(handler, slot)) {
+                continue;
+            }
+            ItemStack existing = slot.getStack();
+            if (!existing.isEmpty() && ingredient.test(existing)) {
+                sendStatusMessage(client, Text.translatable("quickcraft.message.container_lock.recipe_blocked"));
+                return true;
+            }
+            // 原版配方放置也可能把旧网格退回背包。熔炉归还输入或产物，保留燃料格。
+            for (int i = 0; i < inputCount; i++) {
+                int inputSlot = handler instanceof AbstractFurnaceScreenHandler ? i * 2 : i + 1;
+                ItemStack returned = handler.getSlot(inputSlot).getStack();
+                if (!returned.isEmpty() && (existing.isEmpty() || (ItemStack.areItemsAndComponentsEqual(returned, existing)
+                        && existing.getCount() < slot.getMaxItemCount(existing)))) {
+                    sendStatusMessage(client, Text.translatable("quickcraft.message.container_lock.recipe_blocked"));
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public static boolean shouldBlockSlotTake(Slot slot, PlayerEntity player) {
@@ -1176,16 +1240,33 @@ public final class QuickContainerLock implements ClientModInitializer {
 
     private static void bindPendingContainer(MinecraftClient client, ScreenHandler handler) {
         String key = pendingContainerKey;
-        if (pendingBlockPos != null && pendingBlockWorld == client.world && QuickLargeBarrel.hasSixRows(handler)) {
-            QuickLargeBarrel pair = QuickLargeBarrel.findPair(pendingBlockWorld, pendingBlockPos);
+        if (pendingBlockPos != null && pendingBlockWorld == client.world) {
+            key = pairedContainerKey(handler, client.world, pendingBlockPos, key);
+        }
+        setCurrentScreenHandler(handler, key);
+        clearPendingContainerOpen();
+    }
+
+    static void bindOpenedBlockContainer(MinecraftClient client, ScreenHandler handler, BlockHitResult hit) {
+        if (!isContainerSlotLockSupportedHandler(handler)) {
+            return;
+        }
+        String key = getSupportedContainerKey(client, hit);
+        if (key != null) {
+            setCurrentScreenHandler(handler, pairedContainerKey(handler, client.world, hit.getBlockPos(), key));
+        }
+    }
+
+    private static String pairedContainerKey(ScreenHandler handler, World world, BlockPos pos, String key) {
+        if (QuickLargeBarrel.hasSixRows(handler)) {
+            QuickLargeBarrel pair = QuickLargeBarrel.findPair(world, pos);
             if (pair != null) {
-                String dimension = pendingBlockWorld.getRegistryKey().getValue().toString();
+                String dimension = world.getRegistryKey().getValue().toString();
                 key = dimension + "#double_barrel#" + pair.first().asLong() + "#" + pair.second().asLong();
                 migrateLegacyPairedContainerLocks(dimension, pair.first(), pair.second(), key, true);
             }
         }
-        setCurrentScreenHandler(handler, key);
-        clearPendingContainerOpen();
+        return key;
     }
 
     private static String getSupportedContainerKey(MinecraftClient client, BlockHitResult blockHitResult) {
@@ -1287,7 +1368,7 @@ public final class QuickContainerLock implements ClientModInitializer {
         return client.mouse.getY() * client.getWindow().getScaledHeight() / client.getWindow().getHeight();
     }
 
-    private static void sendStatusMessage(MinecraftClient client, Text message) {
+    static void sendStatusMessage(MinecraftClient client, Text message) {
         if (client != null && client.player != null) {
             QuickCrossBoxSortStatus.show(message);
         }
