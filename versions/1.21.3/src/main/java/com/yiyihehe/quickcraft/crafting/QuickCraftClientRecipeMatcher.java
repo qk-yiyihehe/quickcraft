@@ -37,6 +37,28 @@ final class QuickCraftClientRecipeMatcher {
             int gridWidth,
             int gridHeight
     ) {
+        RecipeDisplayEntry entry = findUniqueRecipe(client, handler, resultTemplate, gridWidth, gridHeight);
+        return entry == null ? null : entry.id();
+    }
+
+    static boolean hasFixedResult(
+            MinecraftClient client,
+            ScreenHandler handler,
+            ItemStack result,
+            QuickCraftMouseCraftLayout.Layout layout
+    ) {
+        RecipeDisplayEntry entry = findUniqueRecipe(client, handler, result, layout.gridWidth(), layout.gridHeight());
+        return entry != null && entry.display().result() instanceof SlotDisplay.StackSlotDisplay display
+                && ItemStack.areEqual(display.stack(), result);
+    }
+
+    private static RecipeDisplayEntry findUniqueRecipe(
+            MinecraftClient client,
+            ScreenHandler handler,
+            ItemStack resultTemplate,
+            int gridWidth,
+            int gridHeight
+    ) {
         if (client == null || client.player == null || client.world == null || resultTemplate.isEmpty()) {
             return null;
         }
@@ -52,7 +74,7 @@ final class QuickCraftClientRecipeMatcher {
             return null;
         }
         ContextParameterMap context = SlotDisplayContexts.createParameters(client.world);
-        return findUniqueRecipeIdInCollections(
+        return findUniqueRecipeInCollections(
                 client.player.getRecipeBook().getOrderedResults(),
                 finder,
                 grid,
@@ -63,7 +85,7 @@ final class QuickCraftClientRecipeMatcher {
         );
     }
 
-    static NetworkRecipeId findUniqueRecipeIdInCollections(
+    static RecipeDisplayEntry findUniqueRecipeInCollections(
             List<RecipeResultCollection> collections,
             RecipeFinder finder,
             List<ItemStack> grid,
@@ -72,7 +94,7 @@ final class QuickCraftClientRecipeMatcher {
             int gridHeight,
             ContextParameterMap context
     ) {
-        NetworkRecipeId matchedId = null;
+        RecipeDisplayEntry matched = null;
 
         for (RecipeResultCollection collection : collections) {
             for (RecipeDisplayEntry entry : collection.getAllRecipes()) {
@@ -82,15 +104,15 @@ final class QuickCraftClientRecipeMatcher {
                 }
 
                 // 展示数据无法区分时必须走手动补料，不能点击一条碰巧同产物的配方。
-                if (matchedId != null) {
+                if (matched != null) {
                     return null;
                 }
 
-                matchedId = entry.id();
+                matched = entry;
             }
         }
 
-        return matchedId;
+        return matched;
     }
 
     private static boolean matchesResult(

@@ -199,10 +199,9 @@ public final class QuickSlotTransfer {
             boolean locked = QuickContainerLock.isLockedSlot(menu, slot);
             if (slot.hasItem() && AbstractContainerMenu.canItemQuickReplace(slot, carried, true)
                     && menu.canTakeItemForPickAll(carried, slot)) {
-                if (locked) {
-                    hasLockedMatch = true;
-                } else if (slot.mayPickup(client.player) && slot.mayPlace(slot.getItem())) {
+                if (locked || (slot.mayPickup(client.player) && slot.mayPlace(slot.getItem()))) {
                     sources.add(slot);
+                    hasLockedMatch |= locked;
                 }
             } else if (buffer == null && !locked && !slot.hasItem() && isPlayerStorageSlot(slot)
                     && slot.mayPlace(carried) && slot.getMaxStackSize(carried) >= carried.getMaxStackSize()) {
@@ -212,6 +211,15 @@ public final class QuickSlotTransfer {
         if (!hasLockedMatch) {
             return false;
         }
+        if (button != 0) {
+            Collections.reverse(sources);
+        }
+        if (!wouldCollectLockedStack(
+                sources, carried.getMaxStackSize() - carried.getCount(), slot -> QuickContainerLock.isLockedSlot(menu, slot)
+        )) {
+            return false;
+        }
+        sources.removeIf(slot -> QuickContainerLock.isLockedSlot(menu, slot));
         if (sources.isEmpty()) {
             return true;
         }
@@ -231,9 +239,6 @@ public final class QuickSlotTransfer {
         if (!menu.getCarried().isEmpty()) {
             return true;
         }
-        if (button != 0) {
-            Collections.reverse(sources);
-        }
         for (boolean fullPass : new boolean[] { false, true }) {
             for (Slot source : sources) {
                 ItemStack stack = source.getItem();
@@ -250,6 +255,29 @@ public final class QuickSlotTransfer {
             click(client, menu, buffer, 0);
         }
         return true;
+    }
+
+    static boolean wouldCollectLockedStack(List<Slot> sources, int remaining, Predicate<Slot> locked) {
+        // 原版双击先收未满堆，再按相同顺序收满堆。
+        for (boolean fullPass : new boolean[] { false, true }) {
+            for (Slot source : sources) {
+                ItemStack stack = source.getItem();
+                if ((stack.getCount() >= stack.getMaxStackSize()) != fullPass) {
+                    continue;
+                }
+                if (locked.test(source)) {
+                    return true;
+                }
+                // 特殊槽可能覆写实际可取数量。只用普通槽的容量证明能提前装满光标。
+                if (source.getClass() == Slot.class) {
+                    remaining -= stack.getCount();
+                }
+                if (remaining <= 0) {
+                    return false;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean moveWithPickup(

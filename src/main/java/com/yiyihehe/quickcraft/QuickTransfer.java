@@ -2,6 +2,7 @@ package com.yiyihehe.quickcraft;
 
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.crafting.QuickCraftMouseCraftLayout;
+import com.yiyihehe.quickcraft.crafting.QuickCraftRecipeLockAccess;
 import com.yiyihehe.quickcraft.mixin.CreativeInventoryScreenInvoker;
 import com.yiyihehe.quickcraft.mixin.CreativeSlotAccessor;
 import com.yiyihehe.quickcraft.mixin.HandledScreenAccessor;
@@ -42,6 +43,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.IntPredicate;
 import java.util.function.Predicate;
 
 /**
@@ -585,7 +587,7 @@ public final class QuickTransfer implements ClientModInitializer {
         }
 
         if (isRepeatableResult(screen.getScreenHandler(), hoveredSlot)) {
-            quickMoveResult(client, screen, hoveredSlot, false);
+            quickMoveResult(client, screen, hoveredSlot);
         } else {
             quickMoveSlot(screen, hoveredSlot);
         }
@@ -615,12 +617,27 @@ public final class QuickTransfer implements ClientModInitializer {
                         : isPlayerStorageSlot(target)))) {
             return false;
         }
+        if (isRepeatableResult(handler, source) && !needsLockedResultTransfer(handler, source, client)) {
+            return false;
+        }
+        if (handler instanceof GenericContainerScreenHandler chest) {
+            int storageStart = chest.getRows() * 9;
+            if (!wouldQuickMoveUseLockedSlot(
+                    handler.slots, source.getStack(), source.getStack().getCount(),
+                    fromStorage ? 0 : storageStart, fromStorage ? storageStart
+                            : storageStart + QuickCraftMouseCraftLayout.PLAYER_INVENTORY_SIZE,
+                    !fromStorage, id -> QuickContainerLock.isLockedSlot(handler, id)
+            )) {
+                return false;
+            }
+        }
         if (!handler.getCursorStack().isEmpty() || QuickContainerLock.isLockedSlot(handler, source)) {
             // 显式转移需要空光标，且不能把有手动权限的源格放行给服务端自动选择落点。
             return true;
         }
         if (isRepeatableResult(handler, source)) {
-            quickMoveResult(client, screen, source, true);
+            cancelResultTransfer();
+            moveResultRound(client, screen, source, source.getStack().copy(), true);
         } else {
             quickMoveSlot(screen, source, true);
         }
@@ -630,8 +647,7 @@ public final class QuickTransfer implements ClientModInitializer {
     private static void quickMoveResult(
             MinecraftClient client,
             HandledScreen<?> screen,
-            Slot source,
-            boolean vanillaInput
+            Slot source
     ) {
         cancelResultTransfer();
         var player = client.player;
@@ -640,20 +656,64 @@ public final class QuickTransfer implements ClientModInitializer {
             return;
         }
         ScreenHandler handler = screen.getScreenHandler();
-        boolean craftingOutput = source instanceof CraftingResultSlot
-                && (handler instanceof CraftingScreenHandler || handler instanceof PlayerScreenHandler)
-                && handler.getCursorStack().isEmpty();
-        if (client.getServer() != null || handler.slots.stream().noneMatch(
-                slot -> isPlayerStorageSlot(slot)
-                        && QuickContainerLock.isLockedSlot(handler, slot)
-                        && (!craftingOutput || couldCraftingResultUseSlot(slot, source.getStack()))
-        )) {
+        if (client.getServer() != null || !needsLockedResultTransfer(handler, source, client)) {
             manager.clickSlot(handler.syncId, source.id, 0, SlotActionType.QUICK_MOVE, player);
             return;
         }
 
-        // 远程服务端自行选择 QUICK_MOVE 落点，显式取放才能避开客户端的锁格。
-        moveResultRound(client, screen, source, source.getStack().copy(), vanillaInput);
+        moveResultRound(client, screen, source, source.getStack().copy(), false);
+    }
+
+    private static boolean needsLockedResultTransfer(ScreenHandler handler, Slot source, MinecraftClient client) {
+        var layout = source instanceof CraftingResultSlot ? QuickCraftMouseCraftLayout.fromHandler(handler) : null;
+        ItemStack result = source.getStack();
+        if (handler.slots.stream().noneMatch(slot -> isPlayerStorageSlot(slot)
+                && QuickContainerLock.isLockedSlot(handler, slot)
+                && (layout == null || couldCraftingResultUseSlot(slot, result)))) {
+            return false;
+        }
+        if (layout == null) {
+            return true;
+        }
+        long amount = QuickCraftRecipeLockAccess.fixedBatchOutput(client, handler, layout, result);
+        int start = layout.playerMainInventoryStart();
+        return amount <= 0 || wouldQuickMoveUseLockedSlot(
+                handler.slots, result, amount, start, start + QuickCraftMouseCraftLayout.PLAYER_INVENTORY_SIZE,
+                true, id -> QuickContainerLock.isLockedSlot(handler, id)
+        );
+    }
+
+    static boolean wouldQuickMoveUseLockedSlot(
+            List<Slot> slots, ItemStack stack, long remaining, int start, int end, boolean backwards, IntPredicate locked
+    ) {
+        int first = backwards ? end - 1 : start;
+        int step = backwards ? -1 : 1;
+        // 原版先扫完整个范围合并，再按同一方向填空格。
+        for (int i = first; i >= start && i < end && remaining > 0; i += step) {
+            Slot target = slots.get(i);
+            ItemStack existing = target.getStack();
+            if (!ItemStack.areItemsAndComponentsEqual(existing, stack)) {
+                continue;
+            }
+            int room = target.getMaxItemCount(stack) - existing.getCount();
+            if (room > 0) {
+                if (locked.test(i)) {
+                    return true;
+                }
+                remaining -= room;
+            }
+        }
+        for (int i = first; i >= start && i < end && remaining > 0; i += step) {
+            Slot target = slots.get(i);
+            if (target.hasStack() || !target.canInsert(stack) || target.getMaxItemCount(stack) <= 0) {
+                continue;
+            }
+            if (locked.test(i)) {
+                return true;
+            }
+            remaining -= target.getMaxItemCount(stack);
+        }
+        return false;
     }
 
     static boolean couldCraftingResultUseSlot(Slot slot, ItemStack result) {
@@ -663,6 +723,7 @@ public final class QuickTransfer implements ClientModInitializer {
                 && existing.getCount() < slot.getMaxItemCount(existing));
     }
 
+    // 远程服务端自行选择 QUICK_MOVE 落点，显式取放才能避开客户端的锁格。
     private static void moveResultRound(
             MinecraftClient client,
             HandledScreen<?> screen,

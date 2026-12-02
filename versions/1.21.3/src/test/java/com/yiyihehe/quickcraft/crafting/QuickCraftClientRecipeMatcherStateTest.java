@@ -117,7 +117,7 @@ class QuickCraftClientRecipeMatcherStateTest {
         finder.addInput(new ItemStack(Items.OAK_LOG));
         finder.addInput(new ItemStack(Items.OAK_PLANKS, 8));
 
-        NetworkRecipeId matched = QuickCraftClientRecipeMatcher.findUniqueRecipeIdInCollections(
+        RecipeDisplayEntry matched = QuickCraftClientRecipeMatcher.findUniqueRecipeInCollections(
                 List.of(planks, door),
                 finder,
                 List.of(new ItemStack(Items.OAK_LOG), ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY),
@@ -127,7 +127,7 @@ class QuickCraftClientRecipeMatcherStateTest {
                 emptyContext()
         );
 
-        assertThat(matched).isEqualTo(planksId);
+        assertThat(matched).isNotNull().extracting(RecipeDisplayEntry::id).isEqualTo(planksId);
         assertThat(planks.isCraftable(planksId)).isFalse();
         assertThat(door.isCraftable(doorId)).isFalse();
     }
@@ -148,7 +148,7 @@ class QuickCraftClientRecipeMatcherStateTest {
                 ItemStack.EMPTY
         );
         assertThat(
-                QuickCraftClientRecipeMatcher.findUniqueRecipeIdInCollections(
+                QuickCraftClientRecipeMatcher.findUniqueRecipeInCollections(
                         List.of(planks),
                         finder,
                         playerGrid,
@@ -157,14 +157,14 @@ class QuickCraftClientRecipeMatcherStateTest {
                         2,
                         emptyContext()
                 )
-        ).isEqualTo(planksId);
+        ).isNotNull().extracting(RecipeDisplayEntry::id).isEqualTo(planksId);
 
         List<ItemStack> tableGrid = new ArrayList<>();
         for (int i = 0; i < 9; i++) {
             tableGrid.add(i == 0 ? new ItemStack(Items.OAK_LOG) : ItemStack.EMPTY);
         }
         assertThat(
-                QuickCraftClientRecipeMatcher.findUniqueRecipeIdInCollections(
+                QuickCraftClientRecipeMatcher.findUniqueRecipeInCollections(
                         List.of(planks),
                         finder,
                         tableGrid,
@@ -173,7 +173,7 @@ class QuickCraftClientRecipeMatcherStateTest {
                         3,
                         emptyContext()
                 )
-        ).isEqualTo(planksId);
+        ).isNotNull().extracting(RecipeDisplayEntry::id).isEqualTo(planksId);
     }
 
     private static ContextParameterMap emptyContext() {
