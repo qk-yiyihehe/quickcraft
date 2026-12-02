@@ -139,17 +139,17 @@ public final class QuickCraftHotkeyCallbacks {
 
     private static boolean handleQuickTransfer(KeyAction action, IKeybind keybind) {
         return action == KeyAction.PRESS && !QuickDraggableButton.isEditGestureOverCurrentButton() && QuickTransfer
-                .handleQuickTransferHotkey();
+                .handleQuickTransferHotkey(keybind);
     }
 
     private static boolean handleQuickTransferRetainOne(KeyAction action, IKeybind keybind) {
         return action == KeyAction.PRESS && !QuickDraggableButton.isEditGestureOverCurrentButton() && QuickTransfer
-                .handleQuickTransferRetainOneHotkey();
+                .handleQuickTransferRetainOneHotkey(keybind);
     }
 
     private static boolean handleSlotQuickTransfer(KeyAction action, IKeybind keybind) {
         return action == KeyAction.PRESS && !QuickDraggableButton.isEditGestureOverCurrentButton() && QuickTransfer
-                .handleSlotQuickTransferHotkey();
+                .handleSlotQuickTransferHotkey(keybind);
     }
 
     private static boolean handleSlotLock(KeyAction action, IKeybind keybind) {

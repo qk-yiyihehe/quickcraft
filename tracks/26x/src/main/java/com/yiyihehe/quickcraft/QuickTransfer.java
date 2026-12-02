@@ -6,6 +6,8 @@ import com.yiyihehe.quickcraft.crafting.QuickCraftRecipeLockAccess;
 import com.yiyihehe.quickcraft.mixin.CreativeInventoryScreenInvoker;
 import com.yiyihehe.quickcraft.mixin.CreativeSlotAccessor;
 import com.yiyihehe.quickcraft.mixin.HandledScreenAccessor;
+import fi.dy.masa.malilib.hotkeys.IKeybind;
+import fi.dy.masa.malilib.hotkeys.KeybindMulti;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
@@ -77,12 +79,12 @@ public final class QuickTransfer implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
     }
 
-    public static boolean handleQuickTransferHotkey() {
+    public static boolean handleQuickTransferHotkey(IKeybind keybind) {
         Minecraft client = Minecraft.getInstance();
         if (!(getCurrentScreen(client) instanceof AbstractContainerScreen<?> screen) || !canUseQuickTransfer(
                 client,
                 screen
-        )) {
+        ) || !isTransferHotkeyDown(keybind)) {
             return false;
         }
 
@@ -103,8 +105,12 @@ public final class QuickTransfer implements ClientModInitializer {
         return handled;
     }
 
-    public static boolean handleSlotQuickTransferHotkey() {
+    public static boolean handleSlotQuickTransferHotkey(IKeybind keybind) {
+        if (!isTransferHotkeyDown(keybind)) {
+            return false;
+        }
         cancelResultTransfer();
+
         Minecraft client = Minecraft.getInstance();
         if (!(getCurrentScreen(client) instanceof AbstractContainerScreen<?> screen) || !canUseQuickTransfer(
                 client,
@@ -130,12 +136,12 @@ public final class QuickTransfer implements ClientModInitializer {
         return handled;
     }
 
-    public static boolean handleQuickTransferRetainOneHotkey() {
+    public static boolean handleQuickTransferRetainOneHotkey(IKeybind keybind) {
         Minecraft client = Minecraft.getInstance();
         if (!(getCurrentScreen(client) instanceof AbstractContainerScreen<?> screen) || !canUseQuickTransfer(
                 client,
                 screen
-        )) {
+        ) || !isTransferHotkeyDown(keybind)) {
             return false;
         }
 
@@ -291,6 +297,7 @@ public final class QuickTransfer implements ClientModInitializer {
 
     private static boolean canUseQuickTransfer(Minecraft client, AbstractContainerScreen<?> screen) {
         return QuickCraftConfigs.isQuickTransferEnabled() && client.player != null && client.gameMode != null
+                && !QuickCrossBoxSort.blocksInventoryInput(screen)
                 && !isTextInputFocused(screen) && screen.getMenu().getCarried().isEmpty();
     }
 
@@ -402,16 +409,21 @@ public final class QuickTransfer implements ClientModInitializer {
     }
 
     private static TransferMode getHeldTransferMode() {
-        if (QuickCraftKeyBindings.isHotkeyDown(QuickCraftConfigs.Hotkeys.QUICK_TRANSFER_RETAIN_ONE.getKeybind())) {
+        if (isTransferHotkeyDown(QuickCraftConfigs.Hotkeys.QUICK_TRANSFER_RETAIN_ONE.getKeybind())) {
             return TransferMode.MATCHING_RETAIN_ONE;
         }
-        if (QuickCraftKeyBindings.isHotkeyDown(QuickCraftConfigs.Hotkeys.SLOT_QUICK_TRANSFER.getKeybind())) {
+        if (isTransferHotkeyDown(QuickCraftConfigs.Hotkeys.SLOT_QUICK_TRANSFER.getKeybind())) {
             return TransferMode.SLOT;
         }
-        if (QuickCraftKeyBindings.isHotkeyDown(QuickCraftConfigs.Hotkeys.QUICK_TRANSFER.getKeybind())) {
+        if (isTransferHotkeyDown(QuickCraftConfigs.Hotkeys.QUICK_TRANSFER.getKeybind())) {
             return TransferMode.MATCHING;
         }
         return TransferMode.NONE;
+    }
+
+    private static boolean isTransferHotkeyDown(IKeybind keybind) {
+        // 热键缓存可能在鼠标松开后仍为按下。转移前核对配置中的实际按键。
+        return QuickCraftKeyBindings.isHotkeyDown(keybind) && keybind.getKeys().stream().allMatch(KeybindMulti::isKeyDown);
     }
 
     private static void ensureHoldGesture(AbstractContainerScreen<?> screen, TransferMode mode) {
