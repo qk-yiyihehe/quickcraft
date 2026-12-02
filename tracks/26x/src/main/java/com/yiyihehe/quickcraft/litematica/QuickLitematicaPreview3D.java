@@ -330,6 +330,16 @@ public final class QuickLitematicaPreview3D {
             int y,
             int size
     ) {
+        if (size < 1) {
+            Manager manager = managerFor(gui);
+            if (manager != null) {
+                // 临时隐藏时停止接收输入，保留窗口恢复后可复用的预览任务和视角。
+                manager.viewSize = 0;
+                manager.drag.stop();
+            }
+            return;
+        }
+
         boolean previewEnabled = QuickCraftConfigs.isLitematica3DPreviewEnabled();
         boolean shaderPackActive = isShaderPackActive();
         if (previewEnabled && shaderPackActive && entry != null && isSupportedLitematic(entry)) {
@@ -1047,8 +1057,8 @@ public final class QuickLitematicaPreview3D {
         }
 
         private boolean canHandleMouse(double mouseX, double mouseY) {
-            return (this.current != null || this.currentEntry != null) && is3DPreviewAvailable() && this.drag
-                    .inViewport(mouseX, mouseY);
+            return this.viewSize > 0 && (this.current != null || this.currentEntry != null) && is3DPreviewAvailable()
+                    && this.drag.inViewport(mouseX, mouseY);
         }
 
         private void checkCurrentSource(long now) {

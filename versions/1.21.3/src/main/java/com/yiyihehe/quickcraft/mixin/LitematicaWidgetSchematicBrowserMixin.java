@@ -96,7 +96,7 @@ public abstract class LitematicaWidgetSchematicBrowserMixin extends WidgetFileBr
         int infoY = this.posY;
         int height = Math.min(this.infoHeight, this.parent.getMaxInfoHeight());
         int previewTop = Math.max(infoY, infoTextBottom.get()) + 4;
-        int size = Math.max(1, Math.min(this.infoWidth - 32, infoY + height - previewTop - 8));
+        int size = Math.min(this.infoWidth - 32, infoY + height - previewTop - 8);
         int x = infoX + (this.infoWidth - size) / 2;
         int y = infoY + height - size - 8;
 

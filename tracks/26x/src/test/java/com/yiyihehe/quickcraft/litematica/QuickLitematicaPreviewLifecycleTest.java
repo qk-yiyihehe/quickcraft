@@ -1,8 +1,9 @@
 package com.yiyihehe.quickcraft.litematica;
 
+import com.yiyihehe.quickcraft.QuickClientScreenAccess;
+import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import fi.dy.masa.litematica.gui.GuiSchematicBrowserBase;
 import fi.dy.masa.malilib.gui.GuiBase;
-import com.yiyihehe.quickcraft.QuickClientScreenAccess;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.screens.Screen;
@@ -28,6 +29,35 @@ class QuickLitematicaPreviewLifecycleTest {
     static void initializeMinecraftRegistries() {
         net.minecraft.SharedConstants.tryDetectVersion();
         net.minecraft.server.Bootstrap.bootStrap();
+    }
+
+    @Test
+    void hiddenBrowserViewportStopsMouseInputAndKeepsPreviewTask() throws Exception {
+        var gui = mock(GuiSchematicBrowserBase.class);
+        var manager = QuickLitematicaPreview3D.init(gui);
+        var preview = mock(QuickLitematicaPreview3D.Preview.class);
+        try (var configs = mockStatic(QuickCraftConfigs.class)) {
+            configs.when(QuickCraftConfigs::isLitematica3DPreviewEnabled).thenReturn(true);
+            setField(manager, "current", preview);
+            setField(manager, "viewSize", 80);
+            var drag = getField(manager, "drag");
+            var setViewport = drag.getClass().getDeclaredMethod("setViewport", int.class, int.class, int.class);
+            setViewport.setAccessible(true);
+            setViewport.invoke(drag, 10, 10, 80);
+            assertThat(manager.mouseClicked(30, 30, 0)).isTrue();
+            assertThat(manager.mouseScrolled(30, 30, 0, 1)).isTrue();
+
+            QuickLitematicaPreview3D.render(gui, null, false, null, 10, 10, 0);
+
+            assertThat(manager.mouseDragged(30, 30, 0, 1, 1)).isFalse();
+            assertThat(manager.mouseReleased(30, 30, 0)).isFalse();
+            assertThat(manager.mouseClicked(30, 30, 0)).isFalse();
+            assertThat(manager.mouseScrolled(30, 30, 0, 1)).isFalse();
+            assertThat(getField(manager, "current")).isSameAs(preview);
+            verify(preview, never()).close();
+        } finally {
+            QuickLitematicaPreview3D.close(gui);
+        }
     }
 
     @Test
