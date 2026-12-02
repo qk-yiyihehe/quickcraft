@@ -2,6 +2,7 @@ package com.yiyihehe.quickcraft.litematica;
 
 import com.yiyihehe.quickcraft.QuickContainerCopy;
 import com.yiyihehe.quickcraft.compat.QuickLargeBarrel;
+import com.yiyihehe.quickcraft.compat.voidwarehouse.QuickContainerWarehouseSupply;
 import com.yiyihehe.quickcraft.QuickCraftKeyBindings;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.render.QuickContainerFillStatus;
@@ -151,6 +152,18 @@ public final class QuickLitematicaContainerAutofill implements ClientModInitiali
             QuickContainerFillStatus.stop(client, fillStatus, true);
             sendStatusMessage(client, Text.translatable("quickcraft.message.container_copy.projection_type_mismatch"));
             closeCurrentScreen(client);
+            return;
+        }
+
+        if (QuickContainerWarehouseSupply.ensure(
+                client,
+                QuickContainerCopy.warehouseDeficits(handler, snapshot.slotTemplates())
+        ) == QuickContainerWarehouseSupply.Result.WAIT) {
+            // 仓库到货是异步的：保留这次待处理状态，下一 tick 再按同样的模板填充。
+            pendingContainerPos = pos;
+            pendingFillTarget = target;
+            pendingFillStatus = fillStatus;
+            pendingTicks = 0;
             return;
         }
 
