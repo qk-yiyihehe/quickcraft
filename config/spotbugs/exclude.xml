@@ -4,4 +4,124 @@
     <Match>
         <Source name="~.*\.(mc|mapped|named)\.java"/>
     </Match>
+
+    <!-- 下列注入在运行时属于 Mixin 目标类，未织入的 class 文件无法推断 this 的目标类型。 -->
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.mixin.CraftActionButtonBackpackMixin"/>
+        <Method name="quickcraft$layoutPortableStorage"/>
+        <Bug pattern="BC_IMPOSSIBLE_CAST"/>
+    </Match>
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.mixin.LitematicaGuiMainMenuMixin"/>
+        <Method name="quickcraft$addOpenSchematicFolderButton"/>
+        <Bug pattern="BC_IMPOSSIBLE_CAST"/>
+    </Match>
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.mixin.LitematicaMaterialListIgnoresMixin"/>
+        <Method name="quickcraft$resetHudSnapshot"/>
+        <Bug pattern="BC_IMPOSSIBLE_CAST"/>
+    </Match>
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.mixin.LitematicaSchematicReloadMixin"/>
+        <Method name="quickcraft$refreshReplacementSource"/>
+        <Bug pattern="BC_IMPOSSIBLE_CAST"/>
+    </Match>
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.mixin.MinecraftClientContinuousFillUseMixin"/>
+        <Method name="quickcraft$suppressContinuousFillUse"/>
+        <Bug pattern="BC_IMPOSSIBLE_CAST"/>
+    </Match>
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.mixin.QuickContainerBackgroundFillInputMixin"/>
+        <Method name="~quickcraft\$blockWorkbenchRefill(Click|Release|Drag|Key)"/>
+        <Bug pattern="BC_IMPOSSIBLE_CAST"/>
+    </Match>
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.mixin.QuickContainerBackgroundFillScreenMixin"/>
+        <Method name="~quickcraft\$blockWorkbenchRefill(Click|Release|Drag|Key)"/>
+        <Bug pattern="BC_IMPOSSIBLE_CAST"/>
+    </Match>
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.mixin.QuickContainerLockCreativeScreenMixin"/>
+        <Method name="quickcraft$protectCreativeClick"/>
+        <Bug pattern="BC_IMPOSSIBLE_CAST"/>
+    </Match>
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.mixin.QuickContainerLockScreenMixin"/>
+        <Method name="quickcraft$renderPortableStorage"/>
+        <Bug pattern="BC_IMPOSSIBLE_CAST"/>
+    </Match>
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.mixin.QuickDraggableButtonScreenMixin"/>
+        <Method name="~quickcraft\$(click|key)PortableStorage"/>
+        <Bug pattern="BC_IMPOSSIBLE_CAST"/>
+    </Match>
+
+    <!-- 访问器接口由 Mixin 注入到这些原版和可选依赖类，调用点需要目标对象的真实身份。 -->
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.litematica.QuickLitematicaAreaClone"/>
+        <Method name="cancelTask"/>
+        <Bug pattern="BC_UNCONFIRMED_CAST"/>
+    </Match>
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.litematica.QuickLitematicaContainerMemory"/>
+        <Method name="applyReplacements"/>
+        <Bug pattern="BC_UNCONFIRMED_CAST"/>
+    </Match>
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.litematica.QuickLitematicaListPagination"/>
+        <Method name="add"/>
+        <Bug pattern="BC_UNCONFIRMED_CAST"/>
+    </Match>
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.litematica.QuickLitematicaMaterialRow"/>
+        <Method name="~(setSelectionAt|refreshSelection)"/>
+        <Bug pattern="BC_UNCONFIRMED_CAST"/>
+    </Match>
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.compat.voidwarehouse.QuickLitematicaVoidWarehouseMaterials"/>
+        <Method name="refreshOpenMaterialList"/>
+        <Bug pattern="BC_UNCONFIRMED_CAST"/>
+    </Match>
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.portablestorage.QuickPortableStoragePanel"/>
+        <Method name="recipeBookOpen"/>
+        <Bug pattern="BC_UNCONFIRMED_CAST"/>
+    </Match>
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.portablestorage.QuickPortableStorageUiAccess"/>
+        <Method name="recipeBookOpen"/>
+        <Bug pattern="BC_UNCONFIRMED_CAST"/>
+    </Match>
+
+    <!-- 编辑事务和侧栏有意持有实际原理图或所属屏幕，副本无法更新原对象。 -->
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.litematica.QuickLitematicaContainerMemory$Mode9Edit"/>
+        <Method name="&lt;init&gt;"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.portablestorage.QuickPortableStoragePanel"/>
+        <Method name="&lt;init&gt;"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+
+    <!-- 背包 Mixin 返回所属屏幕的侧栏，绘制和输入必须使用同一个实例。 -->
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.mixin.CraftActionButtonBackpackMixin"/>
+        <Method name="quickcraft$portableStoragePanel"/>
+        <Bug pattern="EI_EXPOSE_REP"/>
+    </Match>
+
+    <!-- 这两个入口由客户端的按键、按钮或 tick 调用，创建的是当前线程推进的会话。 -->
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.QuickStashShulkerTransfer"/>
+        <Method name="start"/>
+        <Bug pattern="LI_LAZY_INIT_UPDATE_STATIC"/>
+    </Match>
+    <Match>
+        <Class name="com.yiyihehe.quickcraft.crafting.QuickCraftWorkbenchShulker"/>
+        <Method name="beginShulkerCraftRefill"/>
+        <Bug pattern="LI_LAZY_INIT_UPDATE_STATIC"/>
+    </Match>
 </FindBugsFilter>
