@@ -2088,7 +2088,7 @@ public final class QuickCraftWorkbenchShulkerCraft implements ClientModInitializ
 
     private void sendMessage(Minecraft client, Component message) {
         if (message != null && client != null && client.player != null) {
-            QuickCrossBoxSortStatus.show(message);
+            QuickCrossBoxSortStatus.showForClient(client, message);
         }
     }
 

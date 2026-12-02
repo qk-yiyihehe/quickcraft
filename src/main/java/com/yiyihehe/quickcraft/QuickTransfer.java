@@ -63,7 +63,7 @@ public final class QuickTransfer implements ClientModInitializer {
     private static boolean hasLastMousePosition;
     private static double lastMouseX;
     private static double lastMouseY;
-    private static HandledScreen<?> scrollScreen;
+    private static java.lang.ref.WeakReference<HandledScreen<?>> scrollScreen = new java.lang.ref.WeakReference<>(null);
     private static SlotKey scrollSlotKey;
     private static ItemStack scrollTemplate = ItemStack.EMPTY;
     private static ResultTransfer pendingResultTransfer;
@@ -158,12 +158,14 @@ public final class QuickTransfer implements ClientModInitializer {
         if (slot.hasStack()) {
             return slot.getStack();
         }
-        return scrollScreen == screen && createSlotKey(screen, slot).equals(scrollSlotKey) ? scrollTemplate
+        return scrollScreen.get() == screen && createSlotKey(screen, slot).equals(scrollSlotKey) ? scrollTemplate
                 : ItemStack.EMPTY;
     }
 
     private static void refreshScrollMemory(MinecraftClient client) {
+        var scrollScreen = QuickTransfer.scrollScreen.get();
         if (scrollScreen == null) {
+            resetScrollMemory();
             return;
         }
         if (client.currentScreen != scrollScreen || !canUseScrollTransfer(client, scrollScreen)) {
@@ -181,7 +183,7 @@ public final class QuickTransfer implements ClientModInitializer {
     }
 
     private static void resetScrollMemory() {
-        scrollScreen = null;
+        scrollScreen.clear();
         scrollSlotKey = null;
         scrollTemplate = ItemStack.EMPTY;
     }
@@ -214,7 +216,7 @@ public final class QuickTransfer implements ClientModInitializer {
             return true;
         }
         template.setCount(1);
-        scrollScreen = screen;
+        scrollScreen = new java.lang.ref.WeakReference<>(screen);
         scrollSlotKey = createSlotKey(screen, hoveredSlot);
         scrollTemplate = template;
 
@@ -599,11 +601,16 @@ public final class QuickTransfer implements ClientModInitializer {
 
     private static void quickMoveResult(MinecraftClient client, HandledScreen<?> screen, Slot source) {
         cancelResultTransfer();
+        var player = client.player;
+        var manager = client.interactionManager;
+        if (player == null || manager == null) {
+            return;
+        }
         ScreenHandler handler = screen.getScreenHandler();
         if (client.getServer() != null || handler.slots.stream().noneMatch(
                 slot -> isPlayerStorageSlot(slot) && QuickContainerLock.isLockedSlot(handler, slot)
         )) {
-            client.interactionManager.clickSlot(handler.syncId, source.id, 0, SlotActionType.QUICK_MOVE, client.player);
+            manager.clickSlot(handler.syncId, source.id, 0, SlotActionType.QUICK_MOVE, player);
             return;
         }
 
@@ -632,8 +639,9 @@ public final class QuickTransfer implements ClientModInitializer {
         if (transfer == null) {
             return;
         }
-        if (client.currentScreen != transfer.screen() || (!canUseQuickTransfer(client, transfer.screen())
-                && !canUseScrollTransfer(client, transfer.screen())) || client.player.currentScreenHandler != transfer
+        var player = client.player;
+        if (player == null || client.currentScreen != transfer.screen() || (!canUseQuickTransfer(client, transfer.screen())
+                && !canUseScrollTransfer(client, transfer.screen())) || player.currentScreenHandler != transfer
                         .screen().getScreenHandler() || System.nanoTime() - transfer.syncDeadline() >= 0) {
             cancelResultTransfer();
             return;
@@ -658,7 +666,9 @@ public final class QuickTransfer implements ClientModInitializer {
 
     private static void quickMoveSlot(HandledScreen<?> screen, Slot slot) {
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || client.interactionManager == null) {
+        var player = client.player;
+        var manager = client.interactionManager;
+        if (player == null || manager == null) {
             return;
         }
 
@@ -670,7 +680,7 @@ public final class QuickTransfer implements ClientModInitializer {
         boolean fromHotbar = isPlayerHotbarSlot(slot);
         boolean localServer = client.getServer() != null;
         if (localServer && (!fromPlayer || handler instanceof CraftingScreenHandler)) {
-            client.interactionManager.clickSlot(handler.syncId, slot.id, 0, SlotActionType.QUICK_MOVE, client.player);
+            manager.clickSlot(handler.syncId, slot.id, 0, SlotActionType.QUICK_MOVE, player);
             return;
         }
 
@@ -693,7 +703,7 @@ public final class QuickTransfer implements ClientModInitializer {
             }
         }
         if (fromPlayer && handler instanceof PlayerScreenHandler) {
-            EquipmentSlot equipment = client.player.getPreferredEquipmentSlot(slot.getStack());
+            EquipmentSlot equipment = player.getPreferredEquipmentSlot(slot.getStack());
             int equipmentSlotId = switch (equipment) {
                 case HEAD -> 5;
                 case CHEST -> 6;

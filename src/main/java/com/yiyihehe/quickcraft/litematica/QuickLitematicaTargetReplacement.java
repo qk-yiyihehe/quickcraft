@@ -27,8 +27,10 @@ public final class QuickLitematicaTargetReplacement {
     }
 
     private static boolean open(MinecraftClient client) {
-        if (client.player == null
-                || client.world == null
+        var player = client.player;
+        var clientWorld = client.world;
+        if (player == null
+                || clientWorld == null
                 || client.currentScreen != null
                 || !QuickLitematicaContainerReplacements.enabled()
                 || !Configs.Visuals.ENABLE_RENDERING.getBooleanValue()
@@ -42,10 +44,10 @@ public final class QuickLitematicaTargetReplacement {
             return false;
         }
 
-        var camera = QuickFreeCameraInteractions.getEasyPlaceTraceEntity(client, client.player);
+        var camera = QuickFreeCameraInteractions.getEasyPlaceTraceEntity(client, player);
         double range = WorldUtils.getValidBlockRange(client);
         boolean fluids = Configs.InfoOverlays.INFO_OVERLAYS_TARGET_FLUIDS.getBooleanValue();
-        var trace = RayTraceUtils.getGenericTrace(client.world, camera, range, true, fluids, false);
+        var trace = RayTraceUtils.getGenericTrace(clientWorld, camera, range, true, fluids, false);
         if (trace == null || trace.getBlockHitResult() == null) {
             return false;
         }
@@ -78,7 +80,7 @@ public final class QuickLitematicaTargetReplacement {
         var group = container == null ? null : container.editableGroup(region);
 
         if (group != null || QuickLitematicaContainerMaterials.containerSize(originalState, local) > 0) {
-            boolean placed = client.world.getBlockState(pos).getBlock() == projectedState.getBlock();
+            boolean placed = clientWorld.getBlockState(pos).getBlock() == projectedState.getBlock();
             if (!placed && container != null && container.second() != null) {
                 var other = local.equals(container.first()) ? container.second() : container.first();
                 var sub = placement.getRelativeSubRegionPlacement(region);
@@ -86,7 +88,7 @@ public final class QuickLitematicaTargetReplacement {
                 var otherPos = pos.add(offset);
                 var otherState = world.getBlockState(otherPos);
                 placed = !otherState.isAir()
-                        && client.world.getBlockState(otherPos).getBlock() == otherState.getBlock();
+                        && clientWorld.getBlockState(otherPos).getBlock() == otherState.getBlock();
             }
 
             if (placed) {

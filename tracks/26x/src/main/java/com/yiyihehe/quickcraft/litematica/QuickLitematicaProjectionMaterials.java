@@ -412,8 +412,9 @@ public final class QuickLitematicaProjectionMaterials {
                 // 外壳替换只叠加目标显式组件，避免默认组件清空原有文字、图案等实体内容。
                 entity.applyComponents(entity.collectComponents(), selected.get().getComponentsPatch());
                 var nbt = QuickLitematicaContainerMaterialsAccess.blockEntityNbt(entity, lookup);
-                if (entry.getValue().contains("Items") && nbt.contains("Items")) {
-                    nbt.put("Items", entry.getValue().get("Items").copy());
+                var items = entry.getValue().get("Items");
+                if (items != null && nbt.contains("Items")) {
+                    nbt.put("Items", items.copy());
                 }
                 entities.put(pos, nbt);
             } else {
@@ -506,12 +507,10 @@ public final class QuickLitematicaProjectionMaterials {
     }
 
     static boolean refreshFileAfterReplacement(MaterialListBase list) {
-        if (!(list instanceof LitematicaMaterialListSchematicAccessor accessor)) {
-            return false;
-        }
         var counts = COUNTS.get(list);
         var version = FILE_LIST_VERSIONS.get(list);
-        if (counts == null || version == null || version != QuickLitematicaContainerMemory.originalVersion(
+        if (counts == null || version == null || !(list instanceof LitematicaMaterialListSchematicAccessor accessor)
+                || version != QuickLitematicaContainerMemory.originalVersion(
                 accessor.quickcraft$getSchematic()
         )) {
             return false;

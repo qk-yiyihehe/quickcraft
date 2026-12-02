@@ -181,6 +181,8 @@ class QuickCraftMouseCraftGridItemSafetyTest {
             }
             installClicks();
             setField(client, "player", player);
+            setField(client, "level", mock(net.minecraft.client.multiplayer.ClientLevel.class));
+            setField(client, "gui", mock(net.minecraft.client.gui.Gui.class));
             setField(client, "gameMode", gameMode);
             crafting = new QuickCraftMouseCrafting(QuickCraftMouseCraftLayout.WORKBENCH, () -> true, () -> {});
             setField(crafting, "lockedCraftingPattern", new ArrayList<>(pattern));

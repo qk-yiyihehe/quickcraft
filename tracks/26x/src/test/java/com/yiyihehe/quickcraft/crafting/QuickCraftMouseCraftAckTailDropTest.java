@@ -56,6 +56,7 @@ class QuickCraftMouseCraftAckTailDropTest {
                 any(Player.class)
         );
         setField(client, "player", player);
+        setField(client, "gui", mock(net.minecraft.client.gui.Gui.class));
         setField(client, "gameMode", gameMode);
 
         QuickCraftMouseCrafting crafting = new QuickCraftMouseCrafting(

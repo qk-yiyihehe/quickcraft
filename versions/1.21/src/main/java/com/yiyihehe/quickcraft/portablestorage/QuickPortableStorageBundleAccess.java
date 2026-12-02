@@ -29,5 +29,7 @@ final class QuickPortableStorageBundleAccess {
     }
 
     // 原版 1.21–1.21.1 总是取出第一组物品。
-    static void select(MinecraftClient client, Slot slot, int index) {}
+    static boolean select(MinecraftClient client, Slot slot, int index) {
+        return index == 0;
+    }
 }

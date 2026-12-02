@@ -45,13 +45,10 @@ final class QuickLitematicaContainerScreenBinding {
 
     private static final AtomicBoolean LIFECYCLE_REGISTERED = new AtomicBoolean();
     private static final int PENDING_TIMEOUT_TICKS = 40;
-    private static BlockPos pendingContainerPos;
-    private static World pendingContainerWorld;
-    private static int pendingTicks;
+    private static PendingUse pendingUse;
     private static BlockPos currentScreenContainerPos;
     private static HandledScreen<?> currentHandledScreen;
-    private static long lastCurrentScreenRefreshTick = Long.MIN_VALUE;
-    private static int lastCurrentScreenRevision = Integer.MIN_VALUE;
+    private static ScreenRevision lastScreenRevision;
     private static List<SlotOverlay> currentScreenSlotOverlays = List.of();
     private static Inventory currentScreenContainerInventory;
 
@@ -65,7 +62,8 @@ final class QuickLitematicaContainerScreenBinding {
 
     /** 仅在容器屏幕真正关闭时释放；聊天、暂停等临时子屏返回后仍复用原绑定。 */
     static void reconcileCurrentScreen(Screen currentScreen) {
-        if (pendingContainerPos != null && ++pendingTicks > PENDING_TIMEOUT_TICKS) {
+        var pending = pendingUse;
+        if (pending != null && ++pending.ticks > PENDING_TIMEOUT_TICKS) {
             clearPendingContainerUse();
         }
         if (currentHandledScreen != null && currentScreen == null) {
@@ -81,9 +79,7 @@ final class QuickLitematicaContainerScreenBinding {
     }
 
     static void clearPendingContainerUse() {
-        pendingContainerPos = null;
-        pendingContainerWorld = null;
-        pendingTicks = 0;
+        pendingUse = null;
     }
 
     static void rememberContainerUse(MinecraftClient client, BlockHitResult hitResult) {
@@ -97,8 +93,7 @@ final class QuickLitematicaContainerScreenBinding {
         BlockEntity blockEntity = world != null ? world.getBlockEntity(pos) : client.world.getBlockEntity(pos);
 
         if (blockEntity instanceof Inventory || getExpectedContainerAt(world, pos) != null) {
-            pendingContainerPos = pos.toImmutable();
-            pendingContainerWorld = client.world;
+            pendingUse = new PendingUse(pos.toImmutable(), client.world);
         }
     }
 
@@ -141,19 +136,26 @@ final class QuickLitematicaContainerScreenBinding {
         }
         if (currentHandledScreen != screen) {
             currentHandledScreen = screen;
-            currentScreenContainerPos = pendingContainerWorld == client.world ? pendingContainerPos : null;
+            var pending = pendingUse;
+            currentScreenContainerPos = pending != null && pending.world == client.world ? pending.pos : null;
             clearPendingContainerUse();
-            lastCurrentScreenRefreshTick = Long.MIN_VALUE;
-            lastCurrentScreenRevision = Integer.MIN_VALUE;
+            lastScreenRevision = null;
             currentScreenSlotOverlays = List.of();
             currentScreenContainerInventory = null;
         }
 
-        if (currentScreenContainerPos == null) {
-            currentScreenContainerPos = isSupportedContainerHandler(screen.getScreenHandler())
-                    ? getLookedAtInventoryPos(client)
-                    : null;
+        currentScreenContainerPos = resolveScreenPosition(client, screen, currentScreenContainerPos);
+    }
+
+    private static BlockPos resolveScreenPosition(
+            MinecraftClient client,
+            HandledScreen<?> screen,
+            BlockPos current
+    ) {
+        if (current != null || !isSupportedContainerHandler(screen.getScreenHandler())) {
+            return current;
         }
+        return getLookedAtInventoryPos(client);
     }
 
     static void refreshCurrentScreenVerifier(HandledScreen<?> screen) {
@@ -168,12 +170,12 @@ final class QuickLitematicaContainerScreenBinding {
 
         long currentTick = client.world.getTime();
 
-        if (currentTick == lastCurrentScreenRefreshTick && currentRevision == lastCurrentScreenRevision) {
+        var last = lastScreenRevision;
+        if (last != null && currentTick == last.tick() && currentRevision == last.revision()) {
             return;
         }
 
-        lastCurrentScreenRefreshTick = currentTick;
-        lastCurrentScreenRevision = currentRevision;
+        lastScreenRevision = new ScreenRevision(currentTick, currentRevision);
         currentScreenSlotOverlays = List.of();
         currentScreenContainerInventory = null;
         World world = fi.dy.masa.malilib.util.WorldUtils.getBestWorld(client);
@@ -245,8 +247,7 @@ final class QuickLitematicaContainerScreenBinding {
 
     static void clearCurrentScreenContainerBinding() {
         currentScreenContainerPos = null;
-        lastCurrentScreenRefreshTick = Long.MIN_VALUE;
-        lastCurrentScreenRevision = Integer.MIN_VALUE;
+        lastScreenRevision = null;
         currentScreenSlotOverlays = List.of();
         currentScreenContainerInventory = null;
     }
@@ -417,5 +418,19 @@ final class QuickLitematicaContainerScreenBinding {
         }
 
         return overlays;
+    }
+
+    private static final class PendingUse {
+        private final BlockPos pos;
+        private final World world;
+        private int ticks;
+
+        private PendingUse(BlockPos pos, World world) {
+            this.pos = pos;
+            this.world = world;
+        }
+    }
+
+    private record ScreenRevision(long tick, int revision) {
     }
 }

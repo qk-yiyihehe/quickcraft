@@ -1,5 +1,7 @@
 package com.yiyihehe.quickcraft.portablestorage;
 
+import com.yiyihehe.quickcraft.QuickCraft;
+
 import com.yiyihehe.quickcraft.render.QuickCrossBoxSortStatus;
 
 import com.yiyihehe.quickcraft.QuickContainerCopy;
@@ -12,11 +14,9 @@ import com.yiyihehe.quickcraft.QuickStashShulkerTransfer;
 import com.yiyihehe.quickcraft.compat.QuickShulkerConnection;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.crafting.QuickCraftWorkbenchShulker;
-import com.yiyihehe.quickcraft.litematica.QuickLitematicaShulkerMaterialRestock;
 import com.yiyihehe.quickcraft.sort.QuickCrossBoxSortInventory;
 import com.yiyihehe.quickcraft.sort.QuickCrossBoxSortSync;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
@@ -112,8 +112,7 @@ public final class QuickPortableStorageTransfer {
     }
 
     static boolean easyPlaceHasPriority(MinecraftClient client) {
-        return FabricLoader.getInstance().isModLoaded("litematica") && QuickLitematicaShulkerMaterialRestock
-                .takesPriorityOverHandRestock(client);
+        return QuickCraft.shouldPrioritizeEasyPlaceRestock(client);
     }
 
     static boolean inUse(Screen screen) {
@@ -328,8 +327,7 @@ public final class QuickPortableStorageTransfer {
         return QuickCrossBoxSort.isRunning() || QuickStashShulkerTransfer.isRunning() || QuickInventoryShulkerTools
                 .isOpening() || QuickContainerCopy.shouldHideBackgroundHandledScreen() || QuickMaterialCollector
                         .shouldHideBackgroundHandledScreen() || QuickCraftWorkbenchShulker.shouldBlockWorkbenchInput()
-                || (FabricLoader.getInstance().isModLoaded("litematica") && QuickLitematicaShulkerMaterialRestock
-                        .isRestockInProgress());
+                || QuickCraft.isEasyPlaceRestockRunning();
     }
 
     private static void start(MinecraftClient client, Request request) {
@@ -688,6 +686,10 @@ public final class QuickPortableStorageTransfer {
     }
 
     private static boolean restockHand(MinecraftClient client, ScreenHandler menu, Slot source, Request request) {
+        var player = client.player;
+        if (player == null) {
+            return false;
+        }
         if (!validRestock(owner, request)) {
             return false;
         }
@@ -703,7 +705,7 @@ public final class QuickPortableStorageTransfer {
                 return false;
             }
             swapOffhand(client, menu, reserve);
-            if (!same(reserve.getStack(), request.expectedTarget) || !client.player.getOffHandStack().isEmpty()) {
+            if (!same(reserve.getStack(), request.expectedTarget) || !player.getOffHandStack().isEmpty()) {
                 return false;
             }
             int moved = QuickSlotTransfer.moveAmount(client, menu, source, reserve, source.getStack().getMaxCount());
@@ -743,6 +745,10 @@ public final class QuickPortableStorageTransfer {
             int targetSlot,
             ItemStack remainder
     ) {
+        var player = client.player;
+        if (player == null) {
+            return false;
+        }
         boolean sourceInInventory = QuickSlotTransfer.isPlayerStorageSlot(source);
         Slot destination = findPlayerSlot(
                 menu,
@@ -755,7 +761,7 @@ public final class QuickPortableStorageTransfer {
         }
         ItemStack replacement = source.getStack().copy();
         swapWithPlayerSlot(client, menu, source, targetSlot);
-        if (!same(client.player.getInventory().getStack(targetSlot), replacement) || !same(
+        if (!same(player.getInventory().getStack(targetSlot), replacement) || !same(
                 source.getStack(),
                 remainder
         )) {
@@ -794,8 +800,12 @@ public final class QuickPortableStorageTransfer {
     }
 
     static boolean equipOffhand(MinecraftClient client, ScreenHandler menu, Slot source) {
+        var player = client.player;
+        if (player == null) {
+            return false;
+        }
         ItemStack template = source.getStack().copy();
-        ItemStack old = client.player.getOffHandStack();
+        ItemStack old = player.getOffHandStack();
         if (!old.isEmpty()) {
             // 用普通空槽保存被换下的副手物品。
             Slot spare = findPlayerSlot(menu, old, slot -> !slot.hasStack() && slot != source);
@@ -803,18 +813,18 @@ public final class QuickPortableStorageTransfer {
                 return false;
             }
             swapOffhand(client, menu, spare);
-            if (!client.player.getOffHandStack().isEmpty()) {
+            if (!player.getOffHandStack().isEmpty()) {
                 return false;
             }
             swapOffhand(client, menu, source);
-            if (client.player.getOffHandStack().isEmpty()) {
+            if (player.getOffHandStack().isEmpty()) {
                 swapOffhand(client, menu, spare);
                 return false;
             }
         } else {
             swapOffhand(client, menu, source);
         }
-        return same(client.player.getOffHandStack(), template);
+        return same(player.getOffHandStack(), template);
     }
 
     private static void swapOffhand(MinecraftClient client, ScreenHandler menu, Slot slot) {
@@ -822,7 +832,11 @@ public final class QuickPortableStorageTransfer {
     }
 
     private static void swapWithPlayerSlot(MinecraftClient client, ScreenHandler menu, Slot slot, int inventorySlot) {
-        client.interactionManager.clickSlot(menu.syncId, slot.id, inventorySlot, SlotActionType.SWAP, client.player);
+        var player = client.player;
+        var manager = client.interactionManager;
+        if (player != null && manager != null) {
+            manager.clickSlot(menu.syncId, slot.id, inventorySlot, SlotActionType.SWAP, player);
+        }
     }
 
     private static void finish(MinecraftClient client, Session session, String failure) {
@@ -1038,7 +1052,11 @@ public final class QuickPortableStorageTransfer {
     }
 
     static void click(MinecraftClient client, ScreenHandler menu, Slot slot, int button) {
-        client.interactionManager.clickSlot(menu.syncId, slot.id, button, SlotActionType.PICKUP, client.player);
+        var player = client.player;
+        var manager = client.interactionManager;
+        if (player != null && manager != null) {
+            manager.clickSlot(menu.syncId, slot.id, button, SlotActionType.PICKUP, player);
+        }
     }
 
     private static void message(Request request, String name) {

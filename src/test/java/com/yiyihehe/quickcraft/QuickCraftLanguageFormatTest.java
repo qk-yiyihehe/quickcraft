@@ -14,12 +14,12 @@ class QuickCraftLanguageFormatTest {
     private static final String KEY = "quickcraft.config.container_tools.comment.matchingTransferHighlightColor";
 
     @Test
-    void highlightCommentFormatsAsOnePercent() throws Exception {
-        assertFormatted("en_us.json", "33% opacity", "33%");
-        assertFormatted("zh_cn.json", "33% 不透明", "33%");
+    void highlightCommentFormatsWithHexColorSyntax() throws Exception {
+        assertFormatted("en_us.json", "fully transparent", "fully opaque");
+        assertFormatted("zh_cn.json", "完全透明", "完全不透明");
     }
 
-    private static void assertFormatted(String file, String expectedMeaning, String percent) throws Exception {
+    private static void assertFormatted(String file, String transparent, String opaque) throws Exception {
         var stream = QuickCraftLanguageFormatTest.class.getClassLoader().getResourceAsStream(
                 "assets/quickcraft/lang/" + file
         );
@@ -28,7 +28,7 @@ class QuickCraftLanguageFormatTest {
             JsonObject json = JsonParser.parseReader(reader).getAsJsonObject();
             String raw = json.get(KEY).getAsString();
             String formatted = String.format(Locale.ROOT, raw);
-            assertThat(formatted).contains(expectedMeaning).contains(percent);
+            assertThat(formatted).contains("#AARRGGBB", transparent, opaque);
             assertThat(formatted).doesNotContain("Format error", "Format Error");
         }
     }

@@ -118,12 +118,16 @@ public final class QuickPortableStoragePanel {
         };
     }
 
-    public QuickCompactIconButton button() {
-        return button;
+    public boolean hasButtonIn(List<?> children) {
+        return children.contains(this.button);
     }
 
-    public TextFieldWidget search() {
-        return search;
+    public void addWidgets(
+            java.util.function.Consumer<QuickCompactIconButton> addButton,
+            java.util.function.Consumer<TextFieldWidget> addSearch
+    ) {
+        addButton.accept(this.button);
+        addSearch.accept(this.search);
     }
 
     public void layout(int x, int y, int inventoryWidth, int inventoryHeight) {
@@ -261,7 +265,11 @@ public final class QuickPortableStoragePanel {
     }
 
     private void updateItems(MinecraftClient client) {
-        var inventory = client.player.getInventory();
+        var player = client.player;
+        if (player == null) {
+            return;
+        }
+        var inventory = player.getInventory();
         long currentStorageRevision = storageRevision();
         boolean changed = dirty || lastStorageRevision != currentStorageRevision || inventorySnapshot.size() != 36;
         for (int i = 0; !changed && i < 36; i++) {
@@ -277,7 +285,7 @@ public final class QuickPortableStoragePanel {
         }
         lastStorageRevision = currentStorageRevision;
         amounts.clear();
-        for (Entry entry : entries(client.player, source)) {
+        for (Entry entry : entries(player, source)) {
             var key = new QuickCrossBoxSortStackKey(entry.stack());
             amounts.merge(key, entry.stack().getCount(), Integer::sum);
         }

@@ -28,8 +28,8 @@ public final class QuickLitematicaContainerMemory {
     private static final Map<LitematicaSchematic, State> STATES = java.util.Collections.synchronizedMap(
             new WeakHashMap<>()
     );
-    private static boolean schedulingRebuild;
-    private static volatile long revision;
+    private static volatile boolean schedulingRebuild;
+    private static final java.util.concurrent.atomic.AtomicLong REVISION = new java.util.concurrent.atomic.AtomicLong();
 
     private QuickLitematicaContainerMemory() {}
 
@@ -59,13 +59,13 @@ public final class QuickLitematicaContainerMemory {
     }
 
     public static long revision() {
-        return revision;
+        return REVISION.get();
     }
 
     public static void schematicReloaded(LitematicaSchematic schematic) {
         synchronized (QuickLitematicaGlobalReplacements.class) {
             if (STATES.remove(schematic) != null) {
-                revision++;
+                REVISION.incrementAndGet();
             }
         }
     }
@@ -116,7 +116,7 @@ public final class QuickLitematicaContainerMemory {
                 original.setTotalBlocks(totalBlocks);
                 original.setTimeModifiedToNow();
                 this.state.blockCounts.clear();
-                this.state.sourceVersion = ++revision;
+                this.state.sourceVersion = REVISION.incrementAndGet();
             }
             if (this.state.materialized || this.state.projectionMaterialized) {
                 update(this.schematic, this.state.context, true);
@@ -210,7 +210,7 @@ public final class QuickLitematicaContainerMemory {
                     hasProjectionRules,
                     sourceEdited
             );
-            revision++;
+            REVISION.incrementAndGet();
         }
         state.enabled = QuickLitematicaContainerReplacements.enabled();
         state.context = context;
@@ -335,11 +335,11 @@ public final class QuickLitematicaContainerMemory {
         }
         for (int index = 0; index < Math.min(source.size(), target.size()); index++) {
             var nbt = QuickLitematicaContainerMaterialsAccess.getEntityNbt(source.get(index));
-            if (!nbt.contains("Items")) {
+            var items = nbt.get("Items");
+            if (items == null) {
                 continue;
             }
             var destination = QuickLitematicaContainerMaterialsAccess.getEntityNbt(target.get(index));
-            var items = nbt.get("Items");
             if (!items.equals(destination.get("Items"))) {
                 destination.put("Items", items.copy());
                 QuickLitematicaContainerMaterialsAccess.setEntityNbt(target, index, destination);
@@ -351,7 +351,7 @@ public final class QuickLitematicaContainerMemory {
         for (var entry : snapshotStates()) {
             update(entry.getKey(), entry.getValue().regions, entry.getValue().context);
         }
-        revision++;
+        REVISION.incrementAndGet();
     }
 
     public static void rulesChanged(String context) {
@@ -396,7 +396,7 @@ public final class QuickLitematicaContainerMemory {
     private static final class State {
         private final LitematicaSchematic original;
         private final Map<String, long[]> blockCounts = new HashMap<>();
-        private long sourceVersion = revision;
+        private long sourceVersion = REVISION.get();
         private Set<String> replacedBlockRegions = Set.of();
         private String context = "";
         private List<String> regions = List.of();

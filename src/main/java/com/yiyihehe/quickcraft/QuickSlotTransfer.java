@@ -62,7 +62,11 @@ public final class QuickSlotTransfer {
     }
 
     private static void click(MinecraftClient client, ScreenHandler menu, Slot slot, int button) {
-        client.interactionManager.clickSlot(menu.syncId, slot.id, button, SlotActionType.PICKUP, client.player);
+        var manager = client.interactionManager;
+        var player = client.player;
+        if (manager != null && player != null) {
+            manager.clickSlot(menu.syncId, slot.id, button, SlotActionType.PICKUP, player);
+        }
     }
 
     public static void quickMove(
@@ -177,7 +181,7 @@ public final class QuickSlotTransfer {
         if (capacity <= 0 || (!source.canInsert(template) && capacity < template.getCount())) {
             return false;
         }
-        client.interactionManager.clickSlot(handler.syncId, sourceId, 0, SlotActionType.PICKUP, client.player);
+        click(client, handler, source, 0);
         if (!ItemStack.areItemsAndComponentsEqual(handler.getCursorStack(), template)) {
             return false;
         }
@@ -186,7 +190,7 @@ public final class QuickSlotTransfer {
             return true;
         }
         if (source.canInsert(handler.getCursorStack()) && !locked.test(source)) {
-            client.interactionManager.clickSlot(handler.syncId, sourceId, 0, SlotActionType.PICKUP, client.player);
+            click(client, handler, source, 0);
         }
         return false;
     }
@@ -218,7 +222,7 @@ public final class QuickSlotTransfer {
                 if (target.getStack().isEmpty() != emptyOnly || !accepts(handler, id, cursor, locked)) {
                     continue;
                 }
-                client.interactionManager.clickSlot(handler.syncId, id, 0, SlotActionType.PICKUP, client.player);
+                click(client, handler, target, 0);
             }
         }
     }

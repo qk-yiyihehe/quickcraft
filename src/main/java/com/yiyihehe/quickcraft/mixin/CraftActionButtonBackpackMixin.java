@@ -44,11 +44,11 @@ public abstract class CraftActionButtonBackpackMixin extends HandledScreen<Playe
 
     @Unique
     private void quickcraft$layoutPortableStorage() {
-        if (QuickPortableStorageTransfer.panelEnabled() && (this.quickcraft$storage == null || !this.children()
-                .contains(this.quickcraft$storage.button()))) {
-            this.quickcraft$storage = new QuickPortableStoragePanel((InventoryScreen) (Object) this, this.client);
-            this.addDrawableChild(this.quickcraft$storage.button());
-            this.addSelectableChild(this.quickcraft$storage.search());
+        var client = this.client;
+        if (client != null && QuickPortableStorageTransfer.panelEnabled()
+                && (this.quickcraft$storage == null || !this.quickcraft$storage.hasButtonIn(this.children()))) {
+            this.quickcraft$storage = new QuickPortableStoragePanel((InventoryScreen) (Object) this, client);
+            this.quickcraft$storage.addWidgets(this::addDrawableChild, this::addSelectableChild);
         }
         if (this.quickcraft$storage != null) {
             this.quickcraft$storage.layout(this.x, this.y, this.backgroundWidth, this.backgroundHeight);

@@ -21,8 +21,10 @@ final class QuickCraftWorkbenchShulkerOutput {
     private QuickCraftWorkbenchShulkerOutput() {}
 
     static int takeBox(MinecraftClient client, CraftingScreenHandler handler, ItemStack output) {
-        if (client.player == null
-                || client.interactionManager == null
+        var player = client.player;
+        var manager = client.interactionManager;
+        if (player == null
+                || manager == null
                 || !handler.getCursorStack().isEmpty()
                 || output.isEmpty()
                 || isShulkerBox(output)) {
@@ -37,13 +39,13 @@ final class QuickCraftWorkbenchShulkerOutput {
             return -1;
         }
 
-        client.interactionManager.clickSlot(handler.syncId, target.id, 0, SlotActionType.PICKUP, client.player);
+        manager.clickSlot(handler.syncId, target.id, 0, SlotActionType.PICKUP, player);
         if (isSingleShulker(handler.getCursorStack()) && getCapacity(handler.getCursorStack(), output) >= output
                 .getCount()) {
             return target.id;
         }
         if (!handler.getCursorStack().isEmpty() && !target.hasStack()) {
-            client.interactionManager.clickSlot(handler.syncId, target.id, 0, SlotActionType.PICKUP, client.player);
+            manager.clickSlot(handler.syncId, target.id, 0, SlotActionType.PICKUP, player);
         }
         return -1;
     }
@@ -117,10 +119,15 @@ final class QuickCraftWorkbenchShulkerOutput {
     }
 
     private static Slot splitEmptyBox(MinecraftClient client, CraftingScreenHandler handler) {
+        var player = client.player;
+        var manager = client.interactionManager;
+        if (player == null || manager == null) {
+            return null;
+        }
         List<Slot> slots = getPlayerStorageSlots(handler);
         Slot source = null;
         for (Slot slot : slots) {
-            if (slot.getStack().getCount() > 1 && isShulkerBox(slot.getStack()) && slot.canTakeItems(client.player)
+            if (slot.getStack().getCount() > 1 && isShulkerBox(slot.getStack()) && slot.canTakeItems(player)
                     && QuickCraftWorkbenchShulkerContents.get(slot.getIndex(), slot.getStack()).count() == 0) {
                 source = slot;
                 break;
@@ -135,35 +142,35 @@ final class QuickCraftWorkbenchShulkerOutput {
             if (target.hasStack() || !target.canInsert(original)) {
                 continue;
             }
-            client.interactionManager.clickSlot(handler.syncId, source.id, 0, SlotActionType.PICKUP, client.player);
+            manager.clickSlot(handler.syncId, source.id, 0, SlotActionType.PICKUP, player);
             if (source.hasStack() || handler.getCursorStack().getCount() != original.getCount() || !ItemStack
                     .areItemsAndComponentsEqual(handler.getCursorStack(), original)) {
                 return null;
             }
             // 普通右键会被 QuickShulker 当作拆包；右键拖拽只在空格放一个空盒。
-            client.interactionManager.clickSlot(
+            manager.clickSlot(
                     handler.syncId,
                     -999,
                     ScreenHandler.packQuickCraftData(0, 1),
                     SlotActionType.QUICK_CRAFT,
-                    client.player
+                    player
             );
-            client.interactionManager.clickSlot(
+            manager.clickSlot(
                     handler.syncId,
                     target.id,
                     ScreenHandler.packQuickCraftData(1, 1),
                     SlotActionType.QUICK_CRAFT,
-                    client.player
+                    player
             );
-            client.interactionManager.clickSlot(
+            manager.clickSlot(
                     handler.syncId,
                     -999,
                     ScreenHandler.packQuickCraftData(2, 1),
                     SlotActionType.QUICK_CRAFT,
-                    client.player
+                    player
             );
             if (!source.hasStack() && ItemStack.areItemsAndComponentsEqual(handler.getCursorStack(), original)) {
-                client.interactionManager.clickSlot(handler.syncId, source.id, 0, SlotActionType.PICKUP, client.player);
+                manager.clickSlot(handler.syncId, source.id, 0, SlotActionType.PICKUP, player);
             }
             if (handler.getCursorStack().isEmpty()
                     && source.getStack().getCount() == original.getCount() - 1

@@ -175,8 +175,8 @@ class QuickTradeOrderAndCancelTest {
         ArgumentCaptor<SelectMerchantTradeC2SPacket> packet = ArgumentCaptor.forClass(
                 SelectMerchantTradeC2SPacket.class
         );
-        verify(network).sendPacket(packet.capture());
-        assertThat(packet.getValue().getTradeId()).isZero();
+        verify(network, org.mockito.Mockito.times(2)).sendPacket(packet.capture());
+        assertThat(packet.getAllValues()).allSatisfy(selected -> assertThat(selected.getTradeId()).isZero());
     }
 
     @Test
@@ -207,8 +207,8 @@ class QuickTradeOrderAndCancelTest {
         ArgumentCaptor<SelectMerchantTradeC2SPacket> packet = ArgumentCaptor.forClass(
                 SelectMerchantTradeC2SPacket.class
         );
-        verify(network).sendPacket(packet.capture());
-        assertThat(packet.getValue().getTradeId()).isZero();
+        verify(network, org.mockito.Mockito.times(2)).sendPacket(packet.capture());
+        assertThat(packet.getAllValues()).allSatisfy(selected -> assertThat(selected.getTradeId()).isZero());
     }
 
     @Test
@@ -367,12 +367,13 @@ class QuickTradeOrderAndCancelTest {
         return merchant;
     }
 
-    private static MerchantScreen mockScreen() {
+    private static MerchantScreen mockScreen() throws Exception {
         MerchantScreen screen = mock(
                 MerchantScreen.class,
                 withSettings().extraInterfaces(HandledScreenAccessor.class, MerchantScreenAccessor.class)
         );
         MerchantScreenHandler handler = mock(MerchantScreenHandler.class);
+        QuickTradeTestSupport.setField(handler, "slots", net.minecraft.util.collection.DefaultedList.of());
         when(screen.getScreenHandler()).thenReturn(handler);
         when(((HandledScreenAccessor) screen).quickcraft$getGuiLeft()).thenReturn(0);
         when(((HandledScreenAccessor) screen).quickcraft$getGuiTop()).thenReturn(0);

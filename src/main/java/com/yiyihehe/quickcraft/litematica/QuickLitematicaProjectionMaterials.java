@@ -34,6 +34,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -363,7 +364,7 @@ public final class QuickLitematicaProjectionMaterials {
         }
         if (!addedEntityStates.isEmpty()) {
             var size = original.getSize();
-            var lookup = MinecraftClient.getInstance().world.getRegistryManager();
+            var lookup = Objects.requireNonNull(MinecraftClient.getInstance().world).getRegistryManager();
             for (int y = 0; y < size.getY(); y++) {
                 for (int z = 0; z < size.getZ(); z++) {
                     for (int x = 0; x < size.getX(); x++) {
@@ -400,13 +401,14 @@ public final class QuickLitematicaProjectionMaterials {
             }
             var entity = ((BlockEntityProvider) current.getBlock()).createBlockEntity(pos, current);
             if (entity != null) {
-                var lookup = MinecraftClient.getInstance().world.getRegistryManager();
+                var lookup = Objects.requireNonNull(MinecraftClient.getInstance().world).getRegistryManager();
                 QuickLitematicaContainerMaterialsAccess.readBlockEntity(entity, entry.getValue().copy(), lookup);
                 // 外壳替换只叠加目标显式组件，避免默认组件清空原有文字、图案等实体内容。
                 entity.readComponents(entity.createComponentMap(), selected.get().getComponentChanges());
                 var nbt = QuickLitematicaContainerMaterialsAccess.blockEntityNbt(entity, lookup);
-                if (entry.getValue().contains("Items") && nbt.contains("Items")) {
-                    nbt.put("Items", entry.getValue().get("Items").copy());
+                var items = entry.getValue().get("Items");
+                if (items != null && nbt.contains("Items")) {
+                    nbt.put("Items", items.copy());
                 }
                 entities.put(pos, nbt);
             } else {
@@ -482,12 +484,10 @@ public final class QuickLitematicaProjectionMaterials {
     }
 
     static boolean refreshFileAfterReplacement(MaterialListBase list) {
-        if (!(list instanceof LitematicaMaterialListSchematicAccessor accessor)) {
-            return false;
-        }
         var counts = COUNTS.get(list);
         var version = FILE_LIST_VERSIONS.get(list);
-        if (counts == null || version == null || version != QuickLitematicaContainerMemory.originalVersion(
+        if (counts == null || version == null || !(list instanceof LitematicaMaterialListSchematicAccessor accessor)
+                || version != QuickLitematicaContainerMemory.originalVersion(
                 accessor.quickcraft$getSchematic()
         )) {
             return false;

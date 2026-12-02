@@ -13,7 +13,7 @@ import net.minecraft.text.Text;
 public final class QuickCrossBoxSortStatus {
     private static final int DISPLAY_TICKS = 60;
     private static final int LINE_HEIGHT = 10;
-    private static HandledScreen<?> owner;
+    private static java.lang.ref.WeakReference<HandledScreen<?>> owner = new java.lang.ref.WeakReference<>(null);
     private static Text current;
     private static int remaining;
     private static ClientWorld world;
@@ -28,7 +28,7 @@ public final class QuickCrossBoxSortStatus {
                         (shown, graphics, mouseX, mouseY, delta) -> render(container, graphics)
                 );
                 ScreenEvents.remove(screen).register(removed -> {
-                    if (owner == removed) {
+                    if (owner.get() == removed) {
                         clear();
                     }
                 });
@@ -37,17 +37,23 @@ public final class QuickCrossBoxSortStatus {
     }
 
     public static void show(Text text) {
-        var client = MinecraftClient.getInstance();
-        show(client.currentScreen, text);
+        showForClient(MinecraftClient.getInstance(), text);
+    }
+
+    public static void showForClient(MinecraftClient client, Text text) {
+        show(client, client.currentScreen, text);
     }
 
     public static void show(Screen screen, Text text) {
-        var client = MinecraftClient.getInstance();
+        show(MinecraftClient.getInstance(), screen, text);
+    }
+
+    private static void show(MinecraftClient client, Screen screen, Text text) {
         if (client.player == null || client.world == null) {
             return;
         }
         if (screen instanceof HandledScreen<?> container && screen == client.currentScreen) {
-            owner = container;
+            owner = new java.lang.ref.WeakReference<>(container);
             world = client.world;
             current = text.copy();
             remaining = DISPLAY_TICKS;
@@ -57,14 +63,14 @@ public final class QuickCrossBoxSortStatus {
     }
 
     private static void clear() {
-        owner = null;
+        owner.clear();
         current = null;
         remaining = 0;
         world = null;
     }
 
     private static void tick(MinecraftClient client) {
-        if (current != null && (client.player == null || client.world != world || client.currentScreen != owner
+        if (current != null && (client.player == null || client.world != world || client.currentScreen != owner.get()
                 || --remaining <= 0)) {
             clear();
         }
@@ -72,7 +78,7 @@ public final class QuickCrossBoxSortStatus {
 
     private static void render(HandledScreen<?> screen, DrawContext graphics) {
         var client = MinecraftClient.getInstance();
-        if (current == null || owner != screen || client.currentScreen != screen || client.player == null
+        if (current == null || owner.get() != screen || client.currentScreen != screen || client.player == null
                 || client.world != world) {
             return;
         }

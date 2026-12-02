@@ -323,16 +323,19 @@ public final class QuickTrade implements ClientModInitializer {
 
         tickMerchantBackoff();
 
-        if (client.player == null || client.world == null || client.interactionManager == null
+        var player = client.player;
+        var world = client.world;
+        var manager = client.interactionManager;
+        if (player == null || world == null || manager == null
                 || client.currentScreen != null || pendingAutoTrade || pendingMerchantKey != null) {
             return;
         }
 
-        Box scanBox = client.player.getBoundingBox().expand(CONTINUOUS_TRADE_SCAN_RADIUS);
-        List<MerchantEntity> nearbyMerchants = client.world.getEntitiesByType(
+        Box scanBox = player.getBoundingBox().expand(CONTINUOUS_TRADE_SCAN_RADIUS);
+        List<MerchantEntity> nearbyMerchants = world.getEntitiesByType(
                 TypeFilter.instanceOf(MerchantEntity.class),
                 scanBox,
-                merchant -> !merchant.isRemoved() && client.player.canInteractWithEntity(merchant, 0.0)
+                merchant -> !merchant.isRemoved() && player.canInteractWithEntity(merchant, 0.0)
         );
         Set<String> nearbyKeys = new HashSet<>();
         for (MerchantEntity merchant : nearbyMerchants) {
@@ -347,8 +350,8 @@ public final class QuickTrade implements ClientModInitializer {
                 merchant -> !getFavoriteTrades(buildMerchantKey(merchant)).isEmpty()
         ).min(
                 (left, right) -> Double.compare(
-                        client.player.squaredDistanceTo(left),
-                        client.player.squaredDistanceTo(right)
+                        player.squaredDistanceTo(left),
+                        player.squaredDistanceTo(right)
                 )
         ).orElse(null);
         if (target == null) {
@@ -363,7 +366,7 @@ public final class QuickTrade implements ClientModInitializer {
         continuousTaskMerchantKey = pendingMerchantKey;
         continuousClaimedScreen = null;
         continuousClaimedHandler = null;
-        client.interactionManager.interactEntity(client.player, target, Hand.MAIN_HAND);
+        manager.interactEntity(player, target, Hand.MAIN_HAND);
     }
 
     private static void tickMerchantBackoff() {
@@ -484,6 +487,11 @@ public final class QuickTrade implements ClientModInitializer {
             TradeOffer offer,
             boolean dropOutput
     ) {
+        var player = client.player;
+        var manager = client.interactionManager;
+        if (player == null || manager == null) {
+            return false;
+        }
         ItemStack output = handler.getSlot(OUTPUT_SLOT_ID).getStack();
         if (dropOutput) {
             if (!handler.getCursorStack().isEmpty() || !ItemStack.areEqual(output, offer.getSellItem())) {
@@ -492,14 +500,14 @@ public final class QuickTrade implements ClientModInitializer {
 
             // 丢弃后背包数量不变，用客户端配方的成交次数判断是否继续。
             int previousUses = offer.getUses();
-            client.interactionManager.clickSlot(handler.syncId, OUTPUT_SLOT_ID, 1, SlotActionType.THROW, client.player);
+            manager.clickSlot(handler.syncId, OUTPUT_SLOT_ID, 1, SlotActionType.THROW, player);
             return offer.getUses() > previousUses;
         }
 
         ItemStack resultTemplate = output.copy();
-        int beforeCount = countMatchingItems(client.player.getInventory(), resultTemplate);
+        int beforeCount = countMatchingItems(player.getInventory(), resultTemplate);
         QuickSlotTransfer.quickMove(client, handler, OUTPUT_SLOT_ID, QuickSlotTransfer::isPlayerStorageSlot, true);
-        return countMatchingItems(client.player.getInventory(), resultTemplate) > beforeCount;
+        return countMatchingItems(player.getInventory(), resultTemplate) > beforeCount;
     }
 
     private static boolean needsExplicitPayments(MerchantScreenHandler handler, TradeOffer offer) {
@@ -544,11 +552,12 @@ public final class QuickTrade implements ClientModInitializer {
         if (matched != offer) {
             return TradeResult.LOCKED_PAYMENT_AMBIGUOUS;
         }
-        if (!handler.getCursorStack().isEmpty() || client.getNetworkHandler() == null) {
+        var connection = client.getNetworkHandler();
+        if (!handler.getCursorStack().isEmpty() || connection == null) {
             return TradeResult.BLOCKED;
         }
         // 原版对 -1 不执行自动补料；清除选中提示后，只发送明确来源的取放。
-        client.getNetworkHandler().sendPacket(new SelectMerchantTradeC2SPacket(-1));
+        connection.sendPacket(new SelectMerchantTradeC2SPacket(-1));
         handler.setRecipeIndex(tradeIndex);
         if (!clearExplicitPayments(client, handler)) {
             return TradeResult.BLOCKED;
@@ -580,7 +589,8 @@ public final class QuickTrade implements ClientModInitializer {
     }
 
     private static boolean clearExplicitPayments(MinecraftClient client, MerchantScreenHandler handler) {
-        if (client.player.currentScreenHandler != handler || !handler.getCursorStack().isEmpty()) {
+        var player = client.player;
+        if (player == null || player.currentScreenHandler != handler || !handler.getCursorStack().isEmpty()) {
             return false;
         }
         for (int id = 0; id < 2; id++) {
@@ -600,6 +610,11 @@ public final class QuickTrade implements ClientModInitializer {
             int target,
             ItemStack cost
     ) {
+        var player = client.player;
+        var manager = client.interactionManager;
+        if (player == null || manager == null) {
+            return false;
+        }
         if (cost.isEmpty()) {
             return !handler.getSlot(target).hasStack();
         }
@@ -613,29 +628,29 @@ public final class QuickTrade implements ClientModInitializer {
                 return true;
             }
             var source = handler.getSlot(id);
-            if (QuickContainerLock.isLockedSlot(handler, source) || !source.canTakeItems(client.player) || !ItemStack
+            if (QuickContainerLock.isLockedSlot(handler, source) || !source.canTakeItems(player) || !ItemStack
                     .areItemsAndComponentsEqual(source.getStack(), cost)) {
                 continue;
             }
             int amount = Math.min(missing, source.getStack().getCount());
-            client.interactionManager.clickSlot(handler.syncId, id, 0, SlotActionType.PICKUP, client.player);
+            manager.clickSlot(handler.syncId, id, 0, SlotActionType.PICKUP, player);
             ItemStack cursor = handler.getCursorStack();
             if (!ItemStack.areItemsAndComponentsEqual(cursor, cost)) {
                 return false;
             }
             if (cursor.getCount() <= amount) {
-                client.interactionManager.clickSlot(handler.syncId, target, 0, SlotActionType.PICKUP, client.player);
+                manager.clickSlot(handler.syncId, target, 0, SlotActionType.PICKUP, player);
             } else {
                 for (int placed = 0; placed < amount; placed++) {
-                    client.interactionManager.clickSlot(
+                    manager.clickSlot(
                             handler.syncId,
                             target,
                             1,
                             SlotActionType.PICKUP,
-                            client.player
+                            player
                     );
                 }
-                client.interactionManager.clickSlot(handler.syncId, id, 0, SlotActionType.PICKUP, client.player);
+                manager.clickSlot(handler.syncId, id, 0, SlotActionType.PICKUP, player);
             }
             if (!handler.getCursorStack().isEmpty()) {
                 return false;
@@ -733,7 +748,6 @@ public final class QuickTrade implements ClientModInitializer {
             return;
         }
 
-        MinecraftClient client = MinecraftClient.getInstance();
         List<FavoriteTrade> favoriteTrades = FAVORITE_TRADES.computeIfAbsent(merchantKey, ignored -> new ArrayList<>());
         int favoriteIndex = findFavoriteTradeIndex(favoriteTrades, offer);
         if (favoriteIndex >= 0) {

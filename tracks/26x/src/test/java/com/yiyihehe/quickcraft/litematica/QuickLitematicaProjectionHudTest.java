@@ -370,10 +370,8 @@ class QuickLitematicaProjectionHudTest {
     }
 
     private static QuickLitematicaContainerMaterials.ContainerMaterialList containerList(String context) {
-        try (var memory = org.mockito.Mockito.mockStatic(
-                QuickLitematicaContainerMemory.class,
-                org.mockito.Mockito.CALLS_REAL_METHODS
-        ); var minecraft = org.mockito.Mockito.mockStatic(net.minecraft.client.Minecraft.class)) {
+        try (var copy = org.mockito.Mockito.mockStatic(QuickLitematicaContainerMaterialsAccess.class);
+                var minecraft = org.mockito.Mockito.mockStatic(net.minecraft.client.Minecraft.class)) {
             minecraft.when(net.minecraft.client.Minecraft::getInstance).thenReturn(
                     mock(net.minecraft.client.Minecraft.class)
             );
@@ -381,7 +379,7 @@ class QuickLitematicaProjectionHudTest {
                     fi.dy.masa.litematica.schematic.LitematicaSchematic.class,
                     org.mockito.Mockito.RETURNS_DEEP_STUBS
             );
-            memory.when(() -> QuickLitematicaContainerMemory.original(schematic)).thenReturn(schematic);
+            copy.when(() -> QuickLitematicaContainerMaterialsAccess.copySchematic(schematic)).thenReturn(schematic);
             var data = QuickLitematicaContainerMaterials.ContainerMaterialsData.create(schematic, List.of(), context);
             return new QuickLitematicaContainerMaterials.ContainerMaterialList(data, null);
         }

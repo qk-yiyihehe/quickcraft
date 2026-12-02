@@ -1,5 +1,7 @@
 package com.yiyihehe.quickcraft.portablestorage;
 
+import com.yiyihehe.quickcraft.QuickCraft;
+
 import com.yiyihehe.quickcraft.render.QuickCrossBoxSortStatus;
 
 import com.yiyihehe.quickcraft.QuickClientScreenAccess;
@@ -13,11 +15,9 @@ import com.yiyihehe.quickcraft.QuickStashShulkerTransfer;
 import com.yiyihehe.quickcraft.compat.QuickShulkerConnection;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.crafting.QuickCraftWorkbenchShulker;
-import com.yiyihehe.quickcraft.litematica.QuickLitematicaShulkerMaterialRestock;
 import com.yiyihehe.quickcraft.sort.QuickCrossBoxSortInventory;
 import com.yiyihehe.quickcraft.sort.QuickCrossBoxSortSync;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -113,8 +113,7 @@ public final class QuickPortableStorageTransfer {
     }
 
     static boolean easyPlaceHasPriority(Minecraft client) {
-        return FabricLoader.getInstance().isModLoaded("litematica") && QuickLitematicaShulkerMaterialRestock
-                .takesPriorityOverHandRestock(client);
+        return QuickCraft.shouldPrioritizeEasyPlaceRestock(client);
     }
 
     static boolean inUse(Screen screen) {
@@ -329,8 +328,7 @@ public final class QuickPortableStorageTransfer {
         return QuickCrossBoxSort.isRunning() || QuickStashShulkerTransfer.isRunning() || QuickInventoryShulkerTools
                 .isOpening() || QuickContainerCopy.shouldHideBackgroundHandledScreen() || QuickMaterialCollector
                         .shouldHideBackgroundHandledScreen() || QuickCraftWorkbenchShulker.shouldBlockWorkbenchInput()
-                || (FabricLoader.getInstance().isModLoaded("litematica") && QuickLitematicaShulkerMaterialRestock
-                        .isRestockInProgress());
+                || QuickCraft.isEasyPlaceRestockRunning();
     }
 
     private static void start(Minecraft client, Request request) {

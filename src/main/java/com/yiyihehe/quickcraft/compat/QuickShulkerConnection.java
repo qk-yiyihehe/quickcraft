@@ -1,5 +1,7 @@
 package com.yiyihehe.quickcraft.compat;
 
+import com.yiyihehe.quickcraft.QuickCraft;
+
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.network.packet.CustomPayload;
@@ -38,7 +40,7 @@ public final class QuickShulkerConnection {
     }
 
     public static boolean sendOpen(int slotId) {
-        if (com.yiyihehe.quickcraft.portablestorage.QuickPortableStorageTransfer.isRunning() || !canOpen()
+        if (QuickCraft.isPortableStorageTransferRunning() || !canOpen()
                 || OpenPacket.CONSTRUCTOR == null) {
             return false;
         }

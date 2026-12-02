@@ -520,10 +520,11 @@ final class QuickLitematicaPreviewCache {
             String resourceSignature,
             String structureFingerprint
     ) throws IOException {
-        if (!ensureCacheDirectoryReady()) {
+        cacheDirectory();
+        Path cacheDir = currentCacheDirectory;
+        if (cacheDir == null) {
             throw new IOException("Preview cache directory is not initialized");
         }
-        Path cacheDir = currentCacheDirectory;
         synchronized (CACHE_INDEX_LOCK) {
             // 转换结果独立提交；网格超限或仍在压缩时也能复用已经完成的 DFU。
             CACHE_INDEX.setProperty(slot + ".path", sourcePath.toAbsolutePath().normalize().toString());
@@ -542,10 +543,11 @@ final class QuickLitematicaPreviewCache {
             String resourceSignature,
             String structureFingerprint
     ) throws IOException {
-        if (!ensureCacheDirectoryReady()) {
+        cacheDirectory();
+        Path cacheDir = currentCacheDirectory;
+        if (cacheDir == null) {
             throw new IOException("Preview cache directory is not initialized");
         }
-        Path cacheDir = currentCacheDirectory;
         synchronized (CACHE_INDEX_LOCK) {
             CACHE_INDEX.setProperty(slot + ".path", sourcePath.toAbsolutePath().normalize().toString());
             CACHE_INDEX.setProperty(slot + ".sourceHash", sourceHash);
@@ -622,7 +624,11 @@ final class QuickLitematicaPreviewCache {
     private static void deleteConvertedCacheVariants(Path cacheDir, String slot) {
         try (var paths = Files.list(cacheDir)) {
             paths.filter(path -> {
-                String name = path.getFileName().toString();
+                Path fileName = path.getFileName();
+                if (fileName == null) {
+                    return false;
+                }
+                String name = fileName.toString();
                 return name.startsWith(slot + "-") && (name.endsWith(".converted.litematic") || name.endsWith(
                         ".converted.tmp.litematic"
                 ));

@@ -2116,7 +2116,7 @@ final class QuickCraftMouseCrafting {
 
     private void sendStatusMessage(Minecraft client, Component message) {
         if (client != null && client.player != null && message != null) {
-            QuickCrossBoxSortStatus.show(message);
+            QuickCrossBoxSortStatus.showForClient(client, message);
         }
     }
 

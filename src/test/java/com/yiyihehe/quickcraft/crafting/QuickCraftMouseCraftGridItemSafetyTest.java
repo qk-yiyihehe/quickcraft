@@ -6,6 +6,7 @@ import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
+import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.Item;
@@ -14,7 +15,6 @@ import net.minecraft.item.Items;
 import net.minecraft.recipe.CraftingRecipe;
 import net.minecraft.recipe.RecipeEntry;
 //#if MC<12102
-import net.minecraft.client.world.ClientWorld;
 import net.minecraft.recipe.RecipeManager;
 import net.minecraft.recipe.RecipeType;
 import net.minecraft.recipe.input.CraftingRecipeInput;
@@ -309,6 +309,7 @@ class QuickCraftMouseCraftGridItemSafetyTest {
             setField(player, "currentScreenHandler", handler);
             installClicks();
             setField(client, "player", player);
+            setField(client, "world", mock(ClientWorld.class));
             setField(client, "interactionManager", interactionManager);
 
             for (int i = 0; i < 9; i++) {
@@ -375,7 +376,7 @@ class QuickCraftMouseCraftGridItemSafetyTest {
         }
 
         private void handleSingleCraft() throws Exception {
-            setField(client, "world", mock(net.minecraft.client.world.ClientWorld.class));
+            setField(client, "world", mock(ClientWorld.class));
             Method method = QuickCraftMouseCrafting.class.getDeclaredMethod(
                     "handleSingleCraft",
                     MinecraftClient.class,

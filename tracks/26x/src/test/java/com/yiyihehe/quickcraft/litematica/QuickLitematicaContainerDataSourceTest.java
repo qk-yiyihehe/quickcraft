@@ -320,11 +320,12 @@ class QuickLitematicaContainerDataSourceTest {
                     Level.class,
                     BlockPos.class,
                     Container.class,
-                    Set.class
+                    Set.class,
+                    boolean.class
             );
             fromInventory.setAccessible(true);
             fixture.respond(new CompoundTag());
-            assertThat((List<?>) fromInventory.invoke(verification, world, POS, new SimpleContainer(9), Set.of(0)))
+            assertThat((List<?>) fromInventory.invoke(verification, world, POS, new SimpleContainer(9), Set.of(0), false))
                     .isEmpty();
         }
     }

@@ -105,7 +105,9 @@ abstract class QuickLitematicaPreviewDynamicBackend {
         }
         try {
             resource.close();
-        } catch (Exception ignored) {}
+        } catch (Exception failure) {
+            QuickLitematicaPreviewLog.LOGGER.debug("释放动态预览资源失败", failure);
+        }
     }
 
     // false 表示预算耗尽；调用方必须等待，不能回到整层即时提取。

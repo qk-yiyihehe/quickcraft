@@ -24,7 +24,7 @@ public record QuickCrossBoxSortRequest(
 
     public record Target(int inventorySlot, List<List<Source>> slots) {
         public Target {
-            slots = slots.stream().map(List::copyOf).toList();
+            slots = List.copyOf(slots.stream().map(List::copyOf).toList());
         }
     }
 

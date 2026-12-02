@@ -59,6 +59,9 @@ public abstract class WorkbenchShulkerNetworkMixin {
                 case EntityStatuses.USE_TOTEM_OF_UNDYING -> QuickShulkerRestockFallback.totemUsed(client);
                 case EntityStatuses.BREAK_MAINHAND -> QuickShulkerRestockFallback.itemBroken(client, Hand.MAIN_HAND);
                 case EntityStatuses.BREAK_OFFHAND -> QuickShulkerRestockFallback.itemBroken(client, Hand.OFF_HAND);
+                default -> {
+                    // 仅处理本地玩家的手部消耗事件。
+                }
             }
         }
     }

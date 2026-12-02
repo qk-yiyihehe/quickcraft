@@ -29,13 +29,18 @@ final class QuickPortableStorageBundleAccess {
         return index >= 0;
     }
 
-    static void select(Minecraft client, Slot slot, int index) {
+    static boolean select(Minecraft client, Slot slot, int index) {
+        var connection = client.getConnection();
+        if (connection == null) {
+            return false;
+        }
         var contents = slot.getItem().getOrDefault(DataComponents.BUNDLE_CONTENTS, BundleContents.EMPTY);
         if (contents.getSelectedItemIndex() != index) {
             BundleItem.toggleSelectedItem(slot.getItem(), index);
         }
         // 该协议会切换选中状态。如果服务端已选中目标索引，再发送一次会取消选中。
-        client.getConnection().send(new ServerboundSelectBundleItemPacket(slot.index, -1));
-        client.getConnection().send(new ServerboundSelectBundleItemPacket(slot.index, index));
+        connection.send(new ServerboundSelectBundleItemPacket(slot.index, -1));
+        connection.send(new ServerboundSelectBundleItemPacket(slot.index, index));
+        return true;
     }
 }

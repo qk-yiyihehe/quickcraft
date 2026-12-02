@@ -148,6 +148,10 @@ final class QuickShulkerClickSafety {
             int button,
             SlotActionType actionType
     ) {
-        client.interactionManager.clickSlot(handler.syncId, slotId, button, actionType, client.player);
+        var manager = client.interactionManager;
+        var player = client.player;
+        if (manager != null && player != null) {
+            manager.clickSlot(handler.syncId, slotId, button, actionType, player);
+        }
     }
 }

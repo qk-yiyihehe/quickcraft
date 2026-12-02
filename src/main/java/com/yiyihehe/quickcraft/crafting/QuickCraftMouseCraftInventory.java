@@ -153,12 +153,14 @@ final class QuickCraftMouseCraftInventory {
             ItemStack expectedOutput,
             Runnable refreshOutput
     ) {
-        if (!handler.getCursorStack().isEmpty()) {
+        var manager = client.interactionManager;
+        var player = client.player;
+        if (manager == null || player == null || !handler.getCursorStack().isEmpty()) {
             return 0;
         }
         if (QuickCraftMouseCraftAckRules.canBulkCraftGrid(gridCounts)) {
             return QuickCraftMouseCraftAccess.throwOutput(
-                    client.interactionManager,
+                    manager,
                     client,
                     handler,
                     pattern,
@@ -175,12 +177,12 @@ final class QuickCraftMouseCraftInventory {
                     .areItemsAndComponentsEqual(output, expectedOutput)) {
                 break;
             }
-            client.interactionManager.clickSlot(
+            manager.clickSlot(
                     handler.syncId,
                     QuickCraftMouseCraftLayout.OUTPUT_SLOT,
                     0,
                     SlotActionType.THROW,
-                    client.player
+                    player
             );
             operations++;
             refreshOutput.run();

@@ -18,7 +18,7 @@ public abstract class LitematicaMaterialListEntryWarehouseMixin implements Wareh
 
     @Override
     public void quickcraft$setWarehouseTarget(ItemStack target) {
-        this.quickcraft$warehouseTarget = target;
+        this.quickcraft$warehouseTarget = target == null ? null : target.copy();
     }
 
     @Override

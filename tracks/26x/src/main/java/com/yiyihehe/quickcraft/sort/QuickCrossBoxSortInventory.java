@@ -102,5 +102,9 @@ public final class QuickCrossBoxSortInventory {
             List<Integer> stagingInventorySlots,
             List<QuickCrossBoxSortStacks.Box<QuickCrossBoxSortStackKey>> boxes
     ) {
+        public ScanResult {
+            stagingInventorySlots = List.copyOf(stagingInventorySlots);
+            boxes = List.copyOf(boxes);
+        }
     }
 }

@@ -564,6 +564,11 @@ public final class QuickCrossBoxSortPlanner {
             int remainingNonEmptyBoxes,
             int crossBoxMoves
     ) {
+        public Plan {
+            merges = List.copyOf(merges);
+            targets = List.copyOf(targets);
+            swapCycles = List.copyOf(swapCycles);
+        }
     }
 
     private record Position(int box, int slot) {

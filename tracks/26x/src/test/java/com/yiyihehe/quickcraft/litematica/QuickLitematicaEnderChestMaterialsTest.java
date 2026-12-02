@@ -213,6 +213,7 @@ class QuickLitematicaEnderChestMaterialsTest {
 
     @Test
     void readsQuickShulkerSyncWithoutOpeningABlockAndDropsItOnLeave() {
+        QuickLitematicaEnderChestMaterials.tick(mock(Minecraft.class));
         var client = mock(Minecraft.class);
         client.player = mock(LocalPlayer.class);
         client.level = mock(ClientLevel.class);

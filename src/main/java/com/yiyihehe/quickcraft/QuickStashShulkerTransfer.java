@@ -122,11 +122,12 @@ public final class QuickStashShulkerTransfer {
 
     private static boolean advanceSyncedMenu(MinecraftClient client) {
         var current = client.currentScreen;
+        var player = client.player;
         if (current == null) {
             return false;
         }
-        if (!(current instanceof HandledScreen<?> screen) || screen
-                .getScreenHandler() != client.player.currentScreenHandler) {
+        if (player == null || !(current instanceof HandledScreen<?> screen) || screen
+                .getScreenHandler() != player.currentScreenHandler) {
             stop(client, false, null);
             return false;
         }
@@ -548,37 +549,46 @@ public final class QuickStashShulkerTransfer {
             }
             return;
         }
-        client.player.closeHandledScreen();
+        var player = client.player;
+        if (player == null) {
+            stop(client, false, null);
+            return;
+        }
+        player.closeHandledScreen();
         session.stage = Stage.REOPEN;
     }
 
     private static boolean targetStillExists(MinecraftClient client) {
         if (session.targetInventorySlot >= 0) {
-            return isShulkerBox(client.player.getInventory().getStack(session.targetInventorySlot));
+            var player = client.player;
+            return player != null && isShulkerBox(player.getInventory().getStack(session.targetInventorySlot));
         }
         if (session.targetHit instanceof BlockHitResult hit) {
-            return client.world.getBlockState(hit.getBlockPos()).getBlock() == session.targetBlock;
+            var world = client.world;
+            return world != null && world.getBlockState(hit.getBlockPos()).getBlock() == session.targetBlock;
         }
         return session.targetHit instanceof EntityHitResult hit && !hit.getEntity().isRemoved();
     }
 
     private static void reopenTarget(MinecraftClient client) {
-        if (client.currentScreen != null) {
+        var player = client.player;
+        var manager = client.interactionManager;
+        if (player == null || manager == null || client.currentScreen != null) {
             stop(client, false, null);
             return;
         }
         boolean opened;
         if (session.targetInventorySlot >= 0) {
-            int slotId = client.player.playerScreenHandler.slots.stream().filter(
-                    slot -> slot.inventory == client.player.getInventory() && slot
+            int slotId = player.playerScreenHandler.slots.stream().filter(
+                    slot -> slot.inventory == player.getInventory() && slot
                             .getIndex() == session.targetInventorySlot
             ).map(slot -> slot.id).findFirst().orElse(-1);
             opened = slotId >= 0 && QuickShulkerConnection.sendOpen(slotId);
         } else if (session.targetHit instanceof BlockHitResult hit) {
-            client.interactionManager.interactBlock(client.player, Hand.MAIN_HAND, hit);
+            manager.interactBlock(player, Hand.MAIN_HAND, hit);
             opened = true;
         } else if (session.targetHit instanceof EntityHitResult hit) {
-            client.interactionManager.interactEntity(client.player, hit.getEntity(), Hand.MAIN_HAND);
+            manager.interactEntity(player, hit.getEntity(), Hand.MAIN_HAND);
             opened = true;
         } else {
             opened = false;

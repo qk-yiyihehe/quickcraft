@@ -75,7 +75,7 @@ public final class QuickCrossBoxSortSessions {
             }
             splits = new ArrayDeque<>();
             if (onePerBox) {
-                for (int[] split : QuickCrossBoxSortSpares.planSplits()) {
+                for (int[] split : QuickCrossBoxSortSpares.planSplits(player.getInventory())) {
                     splits.add(new int[] { inventoryMenuSlot(split[0]), inventoryMenuSlot(split[1]) });
                 }
             }

@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import net.minecraft.client.MinecraftClient;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
@@ -88,8 +87,7 @@ public final class QuickCrossBoxSortSpares {
         return result.size() == missing ? result : List.of();
     }
 
-    public static List<int[]> planSplits() {
-        PlayerInventory inventory = MinecraftClient.getInstance().player.getInventory();
+    static List<int[]> planSplits(PlayerInventory inventory) {
         var boxes = QuickCrossBoxSortInventory.scan(inventory).boxes();
         int missing = Math.max(0, needed(boxes) - boxes.size() - singles(inventory).size());
         return splits(inventory, missing, true).stream().map(s -> new int[] { s.sourceSlot(), s.targetSlot() })

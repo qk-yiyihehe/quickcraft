@@ -175,11 +175,10 @@ abstract class CraftActionButtonBackpackMixin extends AbstractContainerScreen<In
 
     @Unique
     private void quickcraft$layoutPortableStorage() {
-        if (QuickPortableStorageTransfer.panelEnabled() && (this.quickcraft$storage == null || !this.children()
-                .contains(this.quickcraft$storage.button()))) {
+        if (this.minecraft != null && QuickPortableStorageTransfer.panelEnabled()
+                && (this.quickcraft$storage == null || !this.quickcraft$storage.hasButtonIn(this.children()))) {
             this.quickcraft$storage = new QuickPortableStoragePanel((InventoryScreen) (Object) this, this.minecraft);
-            this.addRenderableWidget(this.quickcraft$storage.button());
-            this.addWidget(this.quickcraft$storage.search());
+            this.quickcraft$storage.addWidgets(this::addRenderableWidget, this::addWidget);
         }
         if (this.quickcraft$storage != null) {
             this.quickcraft$storage.layout(this.leftPos, this.topPos, this.imageWidth, this.imageHeight);

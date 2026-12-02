@@ -14,7 +14,7 @@ import net.minecraft.network.chat.Component;
 public final class QuickCrossBoxSortStatus {
     private static final int DISPLAY_TICKS = 60;
     private static final int LINE_HEIGHT = 10;
-    private static AbstractContainerScreen<?> owner;
+    private static java.lang.ref.WeakReference<AbstractContainerScreen<?>> owner = new java.lang.ref.WeakReference<>(null);
     private static Component current;
     private static int remaining;
     private static ClientLevel world;
@@ -29,7 +29,7 @@ public final class QuickCrossBoxSortStatus {
                         (shown, graphics, mouseX, mouseY, delta) -> render(container, graphics)
                 );
                 ScreenEvents.remove(screen).register(removed -> {
-                    if (owner == removed) {
+                    if (owner.get() == removed) {
                         clear();
                     }
                 });
@@ -38,19 +38,25 @@ public final class QuickCrossBoxSortStatus {
     }
 
     public static void show(Component text) {
-        var client = Minecraft.getInstance();
-        show(QuickClientScreenAccess.currentScreen(client), text);
+        showForClient(Minecraft.getInstance(), text);
+    }
+
+    public static void showForClient(Minecraft client, Component text) {
+        show(client, QuickClientScreenAccess.currentScreen(client), text);
     }
 
     public static void show(Screen screen, Component text) {
-        var client = Minecraft.getInstance();
+        show(Minecraft.getInstance(), screen, text);
+    }
+
+    private static void show(Minecraft client, Screen screen, Component text) {
         if (client.player == null || client.level == null) {
             return;
         }
         if (screen instanceof AbstractContainerScreen<?> container && screen == QuickClientScreenAccess.currentScreen(
                 client
         )) {
-            owner = container;
+            owner = new java.lang.ref.WeakReference<>(container);
             world = client.level;
             current = text.copy();
             remaining = DISPLAY_TICKS;
@@ -60,7 +66,7 @@ public final class QuickCrossBoxSortStatus {
     }
 
     private static void clear() {
-        owner = null;
+        owner.clear();
         current = null;
         remaining = 0;
         world = null;
@@ -69,14 +75,14 @@ public final class QuickCrossBoxSortStatus {
     private static void tick(Minecraft client) {
         if (current != null && (client.player == null || client.level != world || QuickClientScreenAccess.currentScreen(
                 client
-        ) != owner || --remaining <= 0)) {
+        ) != owner.get() || --remaining <= 0)) {
             clear();
         }
     }
 
     private static void render(AbstractContainerScreen<?> screen, GuiGraphicsExtractor graphics) {
         var client = Minecraft.getInstance();
-        if (current == null || owner != screen || QuickClientScreenAccess.currentScreen(client) != screen
+        if (current == null || owner.get() != screen || QuickClientScreenAccess.currentScreen(client) != screen
                 || client.player == null || client.level != world) {
             return;
         }

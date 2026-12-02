@@ -16,13 +16,17 @@ final class QuickPortableStorageBundles {
     private QuickPortableStorageBundles() {}
 
     static boolean transfer(MinecraftClient client, Mode mode, ItemStack stack, int index) {
-        var menu = client.player.playerScreenHandler;
+        var player = client.player;
+        if (player == null) {
+            return false;
+        }
+        var menu = player.playerScreenHandler;
         if (isStore(mode)) {
             store(client, menu, mode, stack, index);
             return false;
         }
 
-        Entry entry = findTakeEntry(client, stack);
+        Entry entry = findTakeEntry(player, stack);
         if (entry == null) {
             message(client, "bundle_selection");
             return false;
@@ -31,12 +35,12 @@ final class QuickPortableStorageBundles {
         ItemStack before = mode == Mode.TAKE_ALL ? bundle.getStack().copy() : ItemStack.EMPTY;
         take(client, menu, mode, bundle, entry);
         return mode == Mode.TAKE_ALL && menu.getCursorStack().isEmpty() && !same(bundle.getStack(), before)
-                && findTakeEntry(client, stack) != null;
+                && findTakeEntry(player, stack) != null;
     }
 
-    private static Entry findTakeEntry(MinecraftClient client, ItemStack stack) {
-        var menu = client.player.playerScreenHandler;
-        for (Entry entry : entries(client.player, Source.BUNDLE)) {
+    private static Entry findTakeEntry(net.minecraft.client.network.ClientPlayerEntity player, ItemStack stack) {
+        var menu = player.playerScreenHandler;
+        for (Entry entry : entries(player, Source.BUNDLE)) {
             Slot bundle = inventorySlot(menu, entry.carrier());
             if (!locked(menu, bundle) && ItemStack.areItemsAndComponentsEqual(entry.stack(), stack)
                     && QuickPortableStorageBundleAccess.canSelect(entry.slot())) {
@@ -47,23 +51,29 @@ final class QuickPortableStorageBundles {
     }
 
     private static void take(MinecraftClient client, ScreenHandler menu, Mode mode, Slot bundle, Entry entry) {
+        var player = client.player;
+        if (player == null) {
+            return;
+        }
         ItemStack stack = entry.stack();
         boolean splitConflict = mode == Mode.ONE && stack.isOf(Items.ENDER_CHEST) && stack.getCount() > 1;
         boolean offhand = mode == Mode.OFFHAND;
         Slot target = offhand ? findPlayerSlot(menu, stack, slot -> slot != bundle && !slot.hasStack())
                 : findPlayerTakeSlot(menu, stack, slot -> slot != bundle);
         Slot buffer = splitConflict ? findPlayerSlot(menu, stack, slot -> slot != target && !slot.hasStack()) : null;
-        if (target == null || splitConflict && buffer == null || offhand && !client.player.getOffHandStack().isEmpty()
+        if (target == null || splitConflict && buffer == null || offhand && !player.getOffHandStack().isEmpty()
                 && findPlayerSlot(
                         menu,
-                        client.player.getOffHandStack(),
+                        player.getOffHandStack(),
                         slot -> slot != target && !slot.hasStack()
                 ) == null) {
             message(client, "no_space");
             return;
         }
 
-        QuickPortableStorageBundleAccess.select(client, bundle, entry.slot());
+        if (!QuickPortableStorageBundleAccess.select(client, bundle, entry.slot())) {
+            return;
+        }
         click(client, menu, bundle, 1);
         if (!same(menu.getCursorStack(), stack)) {
             if (!menu.getCursorStack().isEmpty()) {

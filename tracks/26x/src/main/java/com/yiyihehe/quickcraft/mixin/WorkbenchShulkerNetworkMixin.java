@@ -65,6 +65,9 @@ public abstract class WorkbenchShulkerNetworkMixin {
                         client,
                         InteractionHand.OFF_HAND
                 );
+                default -> {
+                    // 仅处理本地玩家的手部消耗事件。
+                }
             }
         }
     }

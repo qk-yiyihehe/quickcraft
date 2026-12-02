@@ -30,8 +30,13 @@ final class QuickPortableStorageBundleAccess {
         return index >= 0;
     }
 
-    static void select(MinecraftClient client, Slot slot, int index) {
+    static boolean select(MinecraftClient client, Slot slot, int index) {
+        var connection = client.getNetworkHandler();
+        if (connection == null) {
+            return false;
+        }
         BundleItem.setSelectedStackIndex(slot.getStack(), index);
-        client.getNetworkHandler().sendPacket(new BundleItemSelectedC2SPacket(slot.id, index));
+        connection.sendPacket(new BundleItemSelectedC2SPacket(slot.id, index));
+        return true;
     }
 }

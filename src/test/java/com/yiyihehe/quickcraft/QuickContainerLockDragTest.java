@@ -3,8 +3,8 @@ package com.yiyihehe.quickcraft;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.mixin.HandledScreenAccessor;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.screen.GenericContainerScreenHandler;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,7 +17,9 @@ class QuickContainerLockDragTest {
     @Test
     void togglesEachSlotOnceAndStopsOnReleaseOrScreenChange() {
         var client = mock(MinecraftClient.class);
-        var inventory = mock(PlayerInventory.class);
+        client.player = mock(ClientPlayerEntity.class);
+        var player = client.player;
+        var inventory = QuickCraftTestInventories.newPlayerInventory(player);
         var handler = GenericContainerScreenHandler.createGeneric9x3(0, inventory);
         var screen = mock(HandledScreen.class, withSettings().extraInterfaces(HandledScreenAccessor.class));
         when(screen.getScreenHandler()).thenReturn(handler);
@@ -28,8 +30,10 @@ class QuickContainerLockDragTest {
         QuickCraftConfigs.ContainerTools.SHOW_SLOT_LOCK_OVERLAY.setBooleanValue(true);
         QuickContainerLock.clearPersistentState();
 
-        try (var persistence = mockStatic(QuickPersistentState.class);
+        try (var minecraft = mockStatic(MinecraftClient.class);
+                var persistence = mockStatic(QuickPersistentState.class);
                 var input = mockStatic(QuickCraftKeyBindings.class)) {
+            minecraft.when(MinecraftClient::getInstance).thenReturn(client);
             input.when(() -> QuickCraftKeyBindings.isHotkeyDown(QuickCraftConfigs.Hotkeys.SLOT_LOCK.getKeybind()))
                     .thenReturn(true);
             QuickContainerLock.handleSlotLockHotkey(screen, first.x + 1, first.y + 1, 0, 0);

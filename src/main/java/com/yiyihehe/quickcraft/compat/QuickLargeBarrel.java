@@ -9,6 +9,21 @@ import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
 public record QuickLargeBarrel(BlockPos first, BlockPos second) {
+    public QuickLargeBarrel {
+        first = first.toImmutable();
+        second = second == null ? null : second.toImmutable();
+    }
+
+    @Override
+    public BlockPos first() {
+        return first.toImmutable();
+    }
+
+    @Override
+    public BlockPos second() {
+        return second == null ? null : second.toImmutable();
+    }
+
     /** 桶底相邻只说明可以配对，服务端也可能仍然打开 3 行单桶菜单。 */
     @Nullable
     public static QuickLargeBarrel findPair(World world, BlockPos pos) {

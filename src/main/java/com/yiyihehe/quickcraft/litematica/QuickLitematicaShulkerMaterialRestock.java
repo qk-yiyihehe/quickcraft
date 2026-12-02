@@ -118,16 +118,20 @@ public final class QuickLitematicaShulkerMaterialRestock implements ClientModIni
     }
 
     private static ItemStack getEasyPlaceTargetMaterial(MinecraftClient client) {
-        if (client == null
-                || client.player == null
-                || client.world == null
+        if (client == null) {
+            return ItemStack.EMPTY;
+        }
+        var player = client.player;
+        var world = client.world;
+        if (player == null
+                || world == null
                 || !(client.crosshairTarget instanceof BlockHitResult hitResult)
                 || hitResult.getType() != HitResult.Type.BLOCK) {
             return ItemStack.EMPTY;
         }
 
         ItemPlacementContext placementContext = new ItemPlacementContext(
-                new ItemUsageContext(client.player, Hand.MAIN_HAND, hitResult)
+                new ItemUsageContext(player, Hand.MAIN_HAND, hitResult)
         );
         BlockPos position = placementContext.getBlockPos();
         World schematicWorld = SchematicWorldHandler.getSchematicWorld();
@@ -137,7 +141,7 @@ public final class QuickLitematicaShulkerMaterialRestock implements ClientModIni
         BlockState schematicState = schematicWorld.getBlockState(position);
 
         if (schematicState.isAir() || !DataManager.getRenderLayerRange().isPositionWithinRange(position)
-                || !client.world.getBlockState(position).canReplace(placementContext)) {
+                || !world.getBlockState(position).canReplace(placementContext)) {
             return ItemStack.EMPTY;
         }
 

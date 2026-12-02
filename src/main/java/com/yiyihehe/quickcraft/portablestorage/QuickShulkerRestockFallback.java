@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.portablestorage;
 
+import com.yiyihehe.quickcraft.QuickCraftKeyBindings;
 import com.yiyihehe.quickcraft.compat.QuickShulkerConnection;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.sort.QuickCrossBoxSortInventory;
@@ -72,9 +73,11 @@ public final class QuickShulkerRestockFallback {
             selected = currentSlot;
             main.clear();
         }
-        boolean using = usedThisTick || client.options.useKey.isPressed() || player.isUsingItem();
-        boolean usedItem = (using || wasUsing) && !client.options.dropKey.isPressed() && !client.options.swapHandsKey
-                .isPressed();
+        boolean using = usedThisTick || QuickCraftKeyBindings.isVanillaKeyPressed(client.options.useKey)
+                || player.isUsingItem();
+        boolean usedItem = (using || wasUsing)
+                && !QuickCraftKeyBindings.isVanillaKeyPressed(client.options.dropKey)
+                && !QuickCraftKeyBindings.isVanillaKeyPressed(client.options.swapHandsKey);
         observe(main, player.getMainHandStack(), usedItem);
         observe(offhand, player.getOffHandStack(), usedItem);
         wasUsing = using;
@@ -217,18 +220,19 @@ public final class QuickShulkerRestockFallback {
     }
 
     public static void totemUsed(MinecraftClient client) {
-        if (!enabled() || client.player == null) {
+        var player = client.player;
+        if (!enabled() || player == null) {
             return;
         }
         bind(client);
-        ItemStack first = client.player.getMainHandStack();
+        ItemStack first = player.getMainHandStack();
         if (first.isOf(Items.TOTEM_OF_UNDYING) || main.previous.isOf(Items.TOTEM_OF_UNDYING)) {
-            markConsumed(client.player, Hand.MAIN_HAND, first.isOf(Items.TOTEM_OF_UNDYING) ? first : main.previous);
+            markConsumed(player, Hand.MAIN_HAND, first.isOf(Items.TOTEM_OF_UNDYING) ? first : main.previous);
         } else {
-            ItemStack second = client.player.getOffHandStack();
+            ItemStack second = player.getOffHandStack();
             if (second.isOf(Items.TOTEM_OF_UNDYING) || offhand.previous.isOf(Items.TOTEM_OF_UNDYING)) {
                 markConsumed(
-                        client.player,
+                        player,
                         Hand.OFF_HAND,
                         second.isOf(Items.TOTEM_OF_UNDYING) ? second : offhand.previous
                 );
@@ -237,15 +241,16 @@ public final class QuickShulkerRestockFallback {
     }
 
     public static void itemBroken(MinecraftClient client, Hand hand) {
-        if (!enabled() || client.player == null) {
+        var player = client.player;
+        if (!enabled() || player == null) {
             return;
         }
         bind(client);
         HandState state = hand == Hand.MAIN_HAND ? main : offhand;
-        ItemStack current = client.player.getStackInHand(hand);
+        ItemStack current = player.getStackInHand(hand);
         ItemStack reference = current.isDamageable() ? current : state.previous;
         if (reference.isDamageable()) {
-            markConsumed(client.player, hand, reference);
+            markConsumed(player, hand, reference);
         }
     }
 
@@ -265,7 +270,8 @@ public final class QuickShulkerRestockFallback {
     /** 仅在 Tweakeroo 到达满足条件的补货流程且该手物品仍未被改变时调用。 */
     public static void afterTweakeroo(PlayerEntity player, Hand hand, ItemStack reference, ItemStack before) {
         MinecraftClient client = MinecraftClient.getInstance();
-        if (!enabled() || player != client.player || reference.isEmpty() || client.currentScreen != null
+        var localPlayer = client.player;
+        if (!enabled() || localPlayer == null || player != localPlayer || reference.isEmpty() || client.currentScreen != null
                 || hand != Hand.MAIN_HAND && hand != Hand.OFF_HAND) {
             return;
         }
@@ -285,7 +291,7 @@ public final class QuickShulkerRestockFallback {
             return;
         }
         if (state == main) {
-            int slot = selectedSlot(client.player);
+            int slot = selectedSlot(localPlayer);
             if (selected != slot) {
                 selected = slot;
                 state.clear();

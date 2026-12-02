@@ -30,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 class QuickLitematicaContainerScreenBindingTest {
     @BeforeAll
@@ -73,6 +74,11 @@ class QuickLitematicaContainerScreenBindingTest {
     @Test
     void staleScreenAndTemporaryScreenTransitionsPreserveNewBindingAndPendingTarget() throws Exception {
         var client = mock(Minecraft.class);
+        var world = mock(ClientLevel.class);
+        client.level = world;
+        BlockPos target = BlockPos.ZERO;
+        var chest = mock(BlockEntity.class, withSettings().extraInterfaces(Container.class));
+        when(world.getBlockEntity(target)).thenReturn(chest);
         client.hitResult = null;
         var handler = mock(HopperMenu.class);
         AbstractContainerScreen<?> first = mock(AbstractContainerScreen.class);
@@ -83,9 +89,15 @@ class QuickLitematicaContainerScreenBindingTest {
         when(third.getMenu()).thenReturn(handler);
         var currentScreen = new AtomicReference<Screen>(first);
 
+        var config = QuickCraftConfigs.ProjectionTools.SHOW_LITEMATICA_CONTAINER_VERIFIER;
+        boolean previous = config.getBooleanValue();
+        config.setBooleanValue(true);
         QuickLitematicaContainerScreenBinding.clearCurrentHandledScreenBinding();
-        try (var minecraft = mockStatic(Minecraft.class); var screens = mockStatic(QuickClientScreenAccess.class)) {
+        try (var minecraft = mockStatic(Minecraft.class);
+                var screens = mockStatic(QuickClientScreenAccess.class);
+                var worldUtils = mockStatic(WorldUtils.class)) {
             minecraft.when(Minecraft::getInstance).thenReturn(client);
+            worldUtils.when(() -> WorldUtils.getBestWorld(client)).thenReturn(world);
             screens.when(() -> QuickClientScreenAccess.currentScreen(client)).thenAnswer(
                     invocation -> currentScreen.get()
             );
@@ -99,7 +111,10 @@ class QuickLitematicaContainerScreenBindingTest {
             QuickLitematicaContainerScreenBinding.bindCurrentScreen(first);
             assertThat(staticField("currentHandledScreen")).isSameAs(second);
 
-            setStaticField("pendingContainerPos", BlockPos.ZERO);
+            QuickLitematicaContainerScreenBinding.rememberContainerUse(
+                    client,
+                    new BlockHitResult(Vec3.atCenterOf(target), Direction.NORTH, target, false)
+            );
             setStaticField("currentScreenContainerPos", new BlockPos(1, 2, 3));
             setStaticField("currentScreenContainerInventory", mock(net.minecraft.world.Container.class));
             setStaticField(
@@ -109,7 +124,7 @@ class QuickLitematicaContainerScreenBindingTest {
             // 聊天等临时子屏不是关屏，不应丢弃新绑定或下一次打开容器的目标。
             QuickLitematicaContainerScreenBinding.reconcileCurrentScreen(mock(Screen.class));
             assertThat(staticField("currentHandledScreen")).isSameAs(second);
-            assertThat(staticField("pendingContainerPos")).isEqualTo(BlockPos.ZERO);
+            assertThat(staticField("pendingUse")).isNotNull();
 
             QuickLitematicaContainerScreenBinding.reconcileCurrentScreen(null);
             QuickLitematicaContainerScreenBinding.reconcileCurrentScreen(null);
@@ -117,15 +132,16 @@ class QuickLitematicaContainerScreenBindingTest {
             assertThat(staticField("currentScreenContainerPos")).isNull();
             assertThat(staticField("currentScreenContainerInventory")).isNull();
             assertThat(staticField("currentScreenSlotOverlays")).isEqualTo(java.util.List.of());
-            assertThat(staticField("pendingContainerPos")).isEqualTo(BlockPos.ZERO);
+            assertThat(staticField("pendingUse")).isNotNull();
 
             currentScreen.set(third);
             QuickLitematicaContainerScreenBinding.bindCurrentScreen(third);
             assertThat(staticField("currentHandledScreen")).isSameAs(third);
-            assertThat(staticField("currentScreenContainerPos")).isEqualTo(BlockPos.ZERO);
-            assertThat(staticField("pendingContainerPos")).isNull();
+            assertThat(staticField("currentScreenContainerPos")).isEqualTo(target);
+            assertThat(staticField("pendingUse")).isNull();
         } finally {
             QuickLitematicaContainerScreenBinding.clearCurrentHandledScreenBinding();
+            config.setBooleanValue(previous);
         }
     }
 
@@ -140,7 +156,7 @@ class QuickLitematicaContainerScreenBindingTest {
         client.hitResult = null;
         BlockEntity chest = mock(
                 BlockEntity.class,
-                org.mockito.Mockito.withSettings().extraInterfaces(Container.class)
+                withSettings().extraInterfaces(Container.class)
         );
         when(world.getBlockEntity(chestPos)).thenReturn(chest);
         ChestMenu minecartHandler = ChestMenu.threeRows(3, new Inventory(player, new EntityEquipment()));
@@ -163,10 +179,10 @@ class QuickLitematicaContainerScreenBindingTest {
                     client,
                     new BlockHitResult(new Vec3(3.5, 64.5, 3.5), Direction.NORTH, chestPos, false)
             );
-            assertThat(staticField("pendingContainerPos")).isEqualTo(chestPos);
+            assertThat(staticField("pendingUse")).isNotNull();
 
             QuickLitematicaContainerVerifier.clearPendingContainerUses();
-            assertThat(staticField("pendingContainerPos")).isNull();
+            assertThat(staticField("pendingUse")).isNull();
 
             currentScreen.set(minecartScreen);
             QuickLitematicaContainerScreenBinding.bindCurrentScreen(minecartScreen);

@@ -706,7 +706,8 @@ final class QuickLitematicaPreviewSchematicFiles {
             long nbtBudgetBytes
     ) {
         throwIfCancelled(cancelled);
-        String name = sourcePath.getFileName() != null ? sourcePath.getFileName().toString() : "";
+        Path fileName = sourcePath.getFileName();
+        String name = fileName == null ? "" : fileName.toString();
         if (!name.endsWith(".litematic")) {
             return null;
         }
@@ -822,7 +823,8 @@ final class QuickLitematicaPreviewSchematicFiles {
             if (cacheDir == null) {
                 return null;
             }
-            Path temporary = cacheDir.resolve(fastTemporaryName());
+            String temporaryName = fastTemporaryName();
+            Path temporary = cacheDir.resolve(temporaryName);
             // 上游 NBT 构造器先解析、后初始化 converter，旧数据后处理会抛异常；文件入口初始化顺序正确。
             try (var phase = QuickLitematicaPreviewLog.phase("预处理临时文件写入/上游解析")) {
                 try (OutputStream os = Files.newOutputStream(temporary);
@@ -835,7 +837,7 @@ final class QuickLitematicaPreviewSchematicFiles {
                 LOGGER.info("预处理投影读取：源={}，临时={}，已裁剪数据交给上游文件入口", sourcePath, temporary);
                 return LitematicaSchematic.createFromFile(
                         cacheDir,
-                        temporary.getFileName().toString(),
+                        temporaryName,
                         FileType.LITEMATICA_SCHEMATIC
                 );
             } finally {

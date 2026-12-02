@@ -78,10 +78,10 @@ class QuickContainerButtonsTest {
             List<QuickDraggableButton> original = List.copyOf(children);
             buttons.sync(screen, client, 30, 40, 176, 222, children::add);
             assertThat(children).containsExactlyElementsOf(original);
-            verify(children.get(0)).setDefaultPosition(172, 44);
-            verify(children.get(1)).setDefaultPosition(172, 166);
-            verify(children.get(2)).setDefaultPosition(156, 44);
-            verify(children.get(3)).setDefaultPosition(156, 166);
+            verify(children.get(0)).setDefaultPosition(156, 44);
+            verify(children.get(1)).setDefaultPosition(156, 166);
+            verify(children.get(2)).setDefaultPosition(172, 44);
+            verify(children.get(3)).setDefaultPosition(172, 166);
             verify(children.get(4)).setDefaultPosition(188, 166);
             verify(children.get(5)).setDefaultPosition(188, 44);
 

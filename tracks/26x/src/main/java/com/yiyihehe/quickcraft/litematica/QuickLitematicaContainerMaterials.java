@@ -1920,7 +1920,7 @@ public final class QuickLitematicaContainerMaterials {
 
         ContainerSummaryEntry(ItemStack original, int total, int missing, List<ItemStack> targets) {
             super(original, total, missing, 0, 0);
-            this.targets = targets;
+            this.targets = List.copyOf(targets);
             this.sourceKey = QuickLitematicaContainerMaterialsAccess.createItemKey(original);
         }
 
@@ -1932,7 +1932,7 @@ public final class QuickLitematicaContainerMaterials {
 
         @Override
         public List<ItemStack> quickcraft$getWarehouseTargets() {
-            return this.targets;
+            return List.copyOf(this.targets);
         }
 
         @Override

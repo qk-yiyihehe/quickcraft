@@ -174,8 +174,8 @@ class QuickTradeOrderAndCancelTest {
         ArgumentCaptor<ServerboundSelectTradePacket> packet = ArgumentCaptor.forClass(
                 ServerboundSelectTradePacket.class
         );
-        verify(connection).send(packet.capture());
-        assertThat(packet.getValue().getItem()).isZero();
+        verify(connection, org.mockito.Mockito.times(2)).send(packet.capture());
+        assertThat(packet.getAllValues()).allSatisfy(selected -> assertThat(selected.getItem()).isZero());
     }
 
     @Test
@@ -206,8 +206,8 @@ class QuickTradeOrderAndCancelTest {
         ArgumentCaptor<ServerboundSelectTradePacket> packet = ArgumentCaptor.forClass(
                 ServerboundSelectTradePacket.class
         );
-        verify(connection).send(packet.capture());
-        assertThat(packet.getValue().getItem()).isZero();
+        verify(connection, org.mockito.Mockito.times(2)).send(packet.capture());
+        assertThat(packet.getAllValues()).allSatisfy(selected -> assertThat(selected.getItem()).isZero());
     }
 
     @Test
@@ -376,12 +376,13 @@ class QuickTradeOrderAndCancelTest {
         return merchant;
     }
 
-    private static MerchantScreen mockScreen() {
+    private static MerchantScreen mockScreen() throws Exception {
         MerchantScreen screen = mock(
                 MerchantScreen.class,
                 withSettings().extraInterfaces(HandledScreenAccessor.class, MerchantScreenAccessor.class)
         );
         MerchantMenu menu = mock(MerchantMenu.class);
+        QuickTradeTestSupport.setField(menu, "slots", net.minecraft.core.NonNullList.create());
         when(screen.getMenu()).thenReturn(menu);
         when(((HandledScreenAccessor) screen).quickcraft$getGuiLeft()).thenReturn(0);
         when(((HandledScreenAccessor) screen).quickcraft$getGuiTop()).thenReturn(0);

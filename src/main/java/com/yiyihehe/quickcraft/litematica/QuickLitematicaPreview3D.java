@@ -330,7 +330,7 @@ public final class QuickLitematicaPreview3D {
         private final boolean browserManager;
         final AtomicBoolean previewImageWriteInProgress = new AtomicBoolean();
         private final AtomicLong previewImageWriteGeneration = new AtomicLong();
-        private boolean closed;
+        private final AtomicBoolean closed = new AtomicBoolean();
         @Nullable
         Consumer<Text> pendingPreviewImageCallback;
         boolean pendingPreviewImageRestoreFullscreen;
@@ -341,7 +341,7 @@ public final class QuickLitematicaPreview3D {
         int viewY;
         int viewSize;
         boolean showExpandButton;
-        long nextSourceCheckNanos = Long.MIN_VALUE;
+        volatile long nextSourceCheckNanos = Long.MIN_VALUE;
 
         Manager(Screen owner) {
             this.owner = new java.lang.ref.WeakReference<>(owner);
@@ -549,7 +549,7 @@ public final class QuickLitematicaPreview3D {
         }
 
         long beginPreviewImageWrite() {
-            if (this.closed || !this.previewImageWriteInProgress.compareAndSet(false, true)) {
+            if (this.closed.get() || !this.previewImageWriteInProgress.compareAndSet(false, true)) {
                 return 0L;
             }
             return this.previewImageWriteGeneration.incrementAndGet();
@@ -941,10 +941,9 @@ public final class QuickLitematicaPreview3D {
 
         @Override
         public void close() {
-            if (this.closed) {
+            if (!this.closed.compareAndSet(false, true)) {
                 return;
             }
-            this.closed = true;
             this.previewImageWriteGeneration.incrementAndGet();
             this.previewImageWriteInProgress.set(false);
             LIVE_MANAGERS.remove(this);
@@ -969,17 +968,21 @@ public final class QuickLitematicaPreview3D {
                 }
                 return;
             }
-            if (this.current == null || this.currentPath == null || this.currentEntry == null) {
+            var preview = this.current;
+            var path = this.currentPath;
+            var entry = this.currentEntry;
+            if (preview == null || path == null || entry == null) {
                 return;
             }
-            boolean checkDue = this.nextSourceCheckNanos == Long.MIN_VALUE || now - this.nextSourceCheckNanos >= 0;
+            long deadline = this.nextSourceCheckNanos;
+            boolean checkDue = deadline == Long.MIN_VALUE || now - deadline >= 0;
             // 只有执行核验才推进截止时间，避免连续渲染把检查永久推迟。
             if (checkDue) {
                 this.nextSourceCheckNanos = now + SOURCE_CHECK_INTERVAL_NANOS;
             }
-            if (this.current.isCancelled() || (checkDue && this.current.sourceStampChanged())) {
+            if (preview.isCancelled() || (checkDue && preview.sourceStampChanged())) {
                 boolean hasEmbeddedPreview = this.hasEmbeddedPreviewImage;
-                this.switchTo(this.currentPath, this.currentEntry);
+                this.switchTo(path, entry);
                 this.hasEmbeddedPreviewImage = hasEmbeddedPreview;
             }
         }

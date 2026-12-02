@@ -65,7 +65,9 @@ final class QuickPortableStorageBundles {
             return;
         }
 
-        QuickPortableStorageBundleAccess.select(client, bundle, entry.slot());
+        if (!QuickPortableStorageBundleAccess.select(client, bundle, entry.slot())) {
+            return;
+        }
         click(client, menu, bundle, 1);
         if (!same(menu.getCarried(), stack)) {
             if (!menu.getCarried().isEmpty()) {

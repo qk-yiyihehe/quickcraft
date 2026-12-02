@@ -1,5 +1,7 @@
 package com.yiyihehe.quickcraft.crafting;
 
+import com.yiyihehe.quickcraft.QuickCraftTestStatus;
+
 import com.yiyihehe.quickcraft.QuickCraftMinecraftTestBootstrap;
 import com.yiyihehe.quickcraft.QuickClientScreenAccess;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -47,12 +49,11 @@ class QuickCraftWorkbenchShulkerRemainderComponentTest {
         setField(fixture.client, "level", mock(ClientLevel.class));
         setField(fixture.player, "containerMenu", fixture.handler);
         when(fixture.player.getBoundingBox()).thenReturn(new AABB(0, 0, 0, 1, 2, 1));
+        var screen = mock(CraftingScreen.class);
         try (var availability = mockStatic(QuickCraftWorkbenchShulker.class);
                 var screens = mockStatic(QuickClientScreenAccess.class)) {
             availability.when(QuickCraftWorkbenchShulker::isAvailable).thenReturn(true);
-            screens.when(() -> QuickClientScreenAccess.currentScreen(fixture.client)).thenReturn(
-                    mock(CraftingScreen.class)
-            );
+            screens.when(() -> QuickClientScreenAccess.currentScreen(fixture.client)).thenReturn(screen);
             Method start = QuickCraftWorkbenchShulkerCraft.class.getDeclaredMethod(
                     "start",
                     Minecraft.class,
@@ -61,7 +62,8 @@ class QuickCraftWorkbenchShulkerRemainderComponentTest {
             start.setAccessible(true);
             assertThat((Boolean) start.invoke(fixture.shulker, fixture.client, true)).isFalse();
         }
-        verify(fixture.player).sendOverlayMessage(
+        QuickCraftTestStatus.assertShownOn(
+                screen,
                 Component.translatable("quickcraft.message.crafting.shulker_recipe_remainder")
         );
         verify(fixture.gameMode, never()).handleContainerInput(

@@ -5,7 +5,9 @@ import com.yiyihehe.quickcraft.litematica.QuickLitematicaPreviewLog;
 import com.yiyihehe.quickcraft.litematica.QuickLitematicaSelectionPreview;
 import com.yiyihehe.quickcraft.litematica.QuickLitematicaAreaClone;
 import com.yiyihehe.quickcraft.litematica.QuickLitematicaEntityPlacement;
+import com.yiyihehe.quickcraft.litematica.QuickLitematicaShulkerMaterialRestock;
 import com.yiyihehe.quickcraft.malilib.QuickCraftMalilibInit;
+import com.yiyihehe.quickcraft.portablestorage.QuickPortableStorageTransfer;
 import fi.dy.masa.malilib.event.InitializationHandler;
 import fi.dy.masa.malilib.util.InfoUtils;
 import net.fabricmc.api.ModInitializer;
@@ -25,7 +27,25 @@ public class QuickCraft implements ModInitializer {
         InitializationHandler.getInstance().registerInitializationHandler(new QuickCraftMalilibInit());
         QuickLitematicaEntityPlacement.initializeCommon();
         QuickCraftUpdateNotice.initialize();
-        com.yiyihehe.quickcraft.portablestorage.QuickPortableStorageTransfer.initialize();
+        QuickPortableStorageTransfer.initialize();
+    }
+
+    public static boolean isVoidWarehouseModLoaded() {
+        return FabricLoader.getInstance().isModLoaded("carpet_neko_addition");
+    }
+
+    public static boolean isPortableStorageTransferRunning() {
+        return QuickPortableStorageTransfer.isRunning();
+    }
+
+    public static boolean shouldPrioritizeEasyPlaceRestock(MinecraftClient client) {
+        return FabricLoader.getInstance().isModLoaded("litematica")
+                && QuickLitematicaShulkerMaterialRestock.takesPriorityOverHandRestock(client);
+    }
+
+    public static boolean isEasyPlaceRestockRunning() {
+        return FabricLoader.getInstance().isModLoaded("litematica")
+                && QuickLitematicaShulkerMaterialRestock.isRestockInProgress();
     }
 
     public static void bindOptionalHotkeys() {

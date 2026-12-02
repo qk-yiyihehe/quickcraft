@@ -9,6 +9,7 @@ import net.minecraft.block.EnderChestBlock;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.block.enums.ChestType;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.world.ClientWorld;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.inventory.Inventory;
@@ -102,33 +103,38 @@ public final class QuickClearContainer implements ClientModInitializer {
     }
 
     private boolean pendingTargetStillValid(MinecraftClient client) {
-        if (client.world == null || pendingPos == null) {
+        var world = client.world;
+        var pos = pendingPos;
+        if (world == null || pos == null) {
             return false;
         }
-        return client.world.getBlockEntity(pendingPos) != null && !client.world.getBlockState(pendingPos).isAir();
+        return world.getBlockEntity(pos) != null && !world.getBlockState(pos).isAir();
     }
 
     private boolean isConfirmedTargetScreen(MinecraftClient client, HandledScreen<?> screen) {
-        if (client.player == null || client.world == null || pendingPos == null) {
+        var player = client.player;
+        var world = client.world;
+        var pos = pendingPos;
+        if (player == null || world == null || pos == null) {
             return false;
         }
         // 客户端菜单由 ScreenHandlerType 工厂新建独立 SimpleInventory，不与世界方块实体共享对象；
         // 这里只能按“开屏源自对 pendingPos 的实际交互”和“菜单容量与目标容器一致”做关联。
-        if (!(client.crosshairTarget instanceof BlockHitResult hit) || !hit.getBlockPos().equals(pendingPos)) {
+        if (!(client.crosshairTarget instanceof BlockHitResult hit) || !hit.getBlockPos().equals(pos)) {
             return false;
         }
 
         ScreenHandler handler = screen.getScreenHandler();
-        if (handler == client.player.playerScreenHandler) {
+        if (handler == player.playerScreenHandler) {
             return false;
         }
-        int targetSlotCount = targetContainerSlotCount(client);
+        int targetSlotCount = targetContainerSlotCount(world, pos);
         return targetSlotCount >= 0 && targetSlotCount == countContainerSlots(handler);
     }
 
-    private int targetContainerSlotCount(MinecraftClient client) {
-        var state = client.world.getBlockState(pendingPos);
-        BlockEntity blockEntity = client.world.getBlockEntity(pendingPos);
+    private int targetContainerSlotCount(ClientWorld world, BlockPos pos) {
+        var state = world.getBlockState(pos);
+        BlockEntity blockEntity = world.getBlockEntity(pos);
         if (blockEntity instanceof Inventory inventory) {
             if (state.getBlock() instanceof ChestBlock && state.get(ChestBlock.CHEST_TYPE) != ChestType.SINGLE) {
                 // 双箱菜单两半合计 54 格；客户端半侧方块实体自身仍是 27 格。

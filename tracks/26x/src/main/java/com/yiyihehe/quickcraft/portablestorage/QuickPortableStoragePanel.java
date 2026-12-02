@@ -120,12 +120,16 @@ public final class QuickPortableStoragePanel {
         };
     }
 
-    public QuickCompactIconButton button() {
-        return button;
+    public boolean hasButtonIn(List<?> children) {
+        return children.contains(this.button);
     }
 
-    public EditBox search() {
-        return search;
+    public void addWidgets(
+            java.util.function.Consumer<QuickCompactIconButton> addButton,
+            java.util.function.Consumer<EditBox> addSearch
+    ) {
+        addButton.accept(this.button);
+        addSearch.accept(this.search);
     }
 
     public void layout(int x, int y, int inventoryWidth, int inventoryHeight) {

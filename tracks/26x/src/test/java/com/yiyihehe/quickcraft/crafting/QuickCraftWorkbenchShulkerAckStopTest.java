@@ -1,5 +1,7 @@
 package com.yiyihehe.quickcraft.crafting;
 
+import com.yiyihehe.quickcraft.QuickCraftTestStatus;
+
 import com.yiyihehe.quickcraft.QuickClientScreenAccess;
 import com.yiyihehe.quickcraft.QuickCraftKeyBindings;
 import com.yiyihehe.quickcraft.QuickCraftMinecraftTestBootstrap;
@@ -52,7 +54,10 @@ class QuickCraftWorkbenchShulkerAckStopTest {
         fixture.tick();
 
         assertThat((Boolean) fixture.field("active")).isFalse();
-        verify(fixture.player).sendOverlayMessage(any(Component.class));
+        QuickCraftTestStatus.assertShownOn(
+                fixture.screen,
+                Component.translatable("quickcraft.message.crafting.shulker_grid_desync")
+        );
         verify(fixture.gameMode, never()).handleContainerInput(
                 anyInt(),
                 anyInt(),

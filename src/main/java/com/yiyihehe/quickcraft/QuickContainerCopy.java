@@ -245,7 +245,8 @@ public final class QuickContainerCopy implements ClientModInitializer {
         if (pendingAction == PendingAction.RECORD) {
             return;
         }
-        if (client == null || client.player == null || client.world == null || client.interactionManager == null
+        var world = client == null ? null : client.world;
+        if (world == null || client.player == null || client.interactionManager == null
                 || client.currentScreen != null) {
             return;
         }
@@ -290,11 +291,11 @@ public final class QuickContainerCopy implements ClientModInitializer {
         continuousTask = new ContinuousFillTask(
                 new TargetInteraction(hitResult, initialTemplate.recordedTemplate().type, barrelPair),
                 initialTemplate,
-                client.world.getRegistryKey(),
+                world.getRegistryKey(),
                 template != null ? QuickContainerFillStatus.begin(client, hitResult) : null
         );
         continuousTask.alternateBarrelTemplate = template != null ? largeBarrelTemplate : null;
-        continuousTask.worldRef = new WeakReference<>(client.world);
+        continuousTask.worldRef = new WeakReference<>(world);
         if (template != null) {
             sendStatusMessage(
                     client,
@@ -941,11 +942,12 @@ public final class QuickContainerCopy implements ClientModInitializer {
     }
 
     private boolean areConnectedChestHalves(MinecraftClient client, BlockPos firstPos, BlockPos secondPos) {
-        if (client == null || client.world == null || firstPos.getManhattanDistance(secondPos) != 1) {
+        var world = client == null ? null : client.world;
+        if (world == null || firstPos.getManhattanDistance(secondPos) != 1) {
             return false;
         }
-        var firstState = client.world.getBlockState(firstPos);
-        var secondState = client.world.getBlockState(secondPos);
+        var firstState = world.getBlockState(firstPos);
+        var secondState = world.getBlockState(secondPos);
         if (!(firstState.getBlock() instanceof ChestBlock) || firstState.getBlock() != secondState.getBlock()) {
             return false;
         }
@@ -2455,19 +2457,24 @@ public final class QuickContainerCopy implements ClientModInitializer {
             return false;
         }
 
-        client.interactionManager.clickSlot(handler.syncId, containerSlotId, 0, SlotActionType.PICKUP, client.player);
+        var manager = client.interactionManager;
+        var player = client.player;
+        if (manager == null || player == null) {
+            return false;
+        }
+        manager.clickSlot(handler.syncId, containerSlotId, 0, SlotActionType.PICKUP, player);
         if (handler.getCursorStack().isEmpty()) {
             return true;
         }
 
         returnCursorStack(handler, -1, client);
         if (!handler.getCursorStack().isEmpty()) {
-            client.interactionManager.clickSlot(
+            manager.clickSlot(
                     handler.syncId,
                     containerSlotId,
                     0,
                     SlotActionType.PICKUP,
-                    client.player
+                    player
             );
             return false;
         }

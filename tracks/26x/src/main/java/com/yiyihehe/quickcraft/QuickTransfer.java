@@ -64,7 +64,7 @@ public final class QuickTransfer implements ClientModInitializer {
     private static boolean hasLastMousePosition;
     private static double lastMouseX;
     private static double lastMouseY;
-    private static AbstractContainerScreen<?> scrollScreen;
+    private static java.lang.ref.WeakReference<AbstractContainerScreen<?>> scrollScreen = new java.lang.ref.WeakReference<>(null);
     private static SlotKey scrollSlotKey;
     private static ItemStack scrollTemplate = ItemStack.EMPTY;
     private static ResultTransfer pendingResultTransfer;
@@ -168,12 +168,14 @@ public final class QuickTransfer implements ClientModInitializer {
         if (slot.hasItem()) {
             return slot.getItem();
         }
-        return scrollScreen == screen && createSlotKey(screen, slot).equals(scrollSlotKey) ? scrollTemplate
+        return scrollScreen.get() == screen && createSlotKey(screen, slot).equals(scrollSlotKey) ? scrollTemplate
                 : ItemStack.EMPTY;
     }
 
     private static void refreshScrollMemory(Minecraft client) {
+        var scrollScreen = QuickTransfer.scrollScreen.get();
         if (scrollScreen == null) {
+            resetScrollMemory();
             return;
         }
         if (getCurrentScreen(client) != scrollScreen || !canUseScrollTransfer(client, scrollScreen)) {
@@ -191,7 +193,7 @@ public final class QuickTransfer implements ClientModInitializer {
     }
 
     private static void resetScrollMemory() {
-        scrollScreen = null;
+        scrollScreen.clear();
         scrollSlotKey = null;
         scrollTemplate = ItemStack.EMPTY;
     }
@@ -227,7 +229,7 @@ public final class QuickTransfer implements ClientModInitializer {
             return true;
         }
         template.setCount(1);
-        scrollScreen = screen;
+        scrollScreen = new java.lang.ref.WeakReference<>(screen);
         scrollSlotKey = createSlotKey(screen, hoveredSlot);
         scrollTemplate = template;
 

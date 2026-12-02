@@ -5,6 +5,8 @@ import net.minecraft.block.Block;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.network.ClientPlayerInteractionManager;
 import net.minecraft.inventory.SimpleInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.screen.ScreenHandler;
@@ -32,19 +34,18 @@ final class QuickCrossBoxSortContainer {
     private QuickCrossBoxSortStackKey boxKey;
 
     private QuickCrossBoxSortContainer(
-            MinecraftClient client,
             HandledScreen<?> screen,
             List<Integer> slots,
-            int temporarySlot
+            int temporarySlot,
+            HitResult target,
+            Block block
     ) {
         this.screen = screen;
         menu = originalMenu = screen.getScreenHandler();
         this.slots = List.copyOf(slots);
         this.temporarySlot = temporarySlot;
-        target = client.crosshairTarget instanceof BlockHitResult hit ? hit.withBlockPos(
-                hit.getBlockPos().toImmutable()
-        ) : client.crosshairTarget;
-        block = target instanceof BlockHitResult hit ? client.world.getBlockState(hit.getBlockPos()).getBlock() : null;
+        this.target = target;
+        this.block = block;
     }
 
     static QuickCrossBoxSortContainer create(
@@ -53,11 +54,20 @@ final class QuickCrossBoxSortContainer {
             List<Integer> slots,
             int temporarySlot
     ) {
-        if (!(client.crosshairTarget instanceof BlockHitResult)
-                && !(client.crosshairTarget instanceof EntityHitResult)) {
-            return null;
+        var target = client.crosshairTarget;
+        if (target instanceof BlockHitResult hit) {
+            var world = client.world;
+            if (world == null) {
+                return null;
+            }
+            var pos = hit.getBlockPos().toImmutable();
+            var block = world.getBlockState(pos).getBlock();
+            return new QuickCrossBoxSortContainer(screen, slots, temporarySlot, hit.withBlockPos(pos), block);
         }
-        return new QuickCrossBoxSortContainer(client, screen, slots, temporarySlot);
+        if (target instanceof EntityHitResult) {
+            return new QuickCrossBoxSortContainer(screen, slots, temporarySlot, target, null);
+        }
+        return null;
     }
 
     boolean isBase(ScreenHandler handler) {
@@ -107,6 +117,10 @@ final class QuickCrossBoxSortContainer {
     // -1 失败，0 等待，1 可继续；等待只由外层每 tick 推进，不进行阻塞或重发。
     int prepareOpen(MinecraftClient client, int index, int age) {
         var player = client.player;
+        var manager = client.interactionManager;
+        if (player == null || manager == null) {
+            return -1;
+        }
         if (borrowed < 0) {
             if (!isBase(player.currentScreenHandler) || !menu.getCursorStack().isEmpty() || !player.getInventory()
                     .getStack(temporarySlot).isEmpty()) {
@@ -118,13 +132,13 @@ final class QuickCrossBoxSortContainer {
                 return -1;
             }
             int destination = QuickCrossBoxSortProtection.menuSlot(menu, temporarySlot);
-            if (!movable(client, slot(index), destination, box)) {
+            if (!movable(player, slot(index), destination, box)) {
                 return -1;
             }
             borrowed = index;
             boxKey = new QuickCrossBoxSortStackKey(box);
-            click(client, slot(index));
-            click(client, destination);
+            click(manager, player, slot(index));
+            click(manager, player, destination);
             phase = 1;
             clickedAt = age;
             deadline = age + 100;
@@ -145,6 +159,10 @@ final class QuickCrossBoxSortContainer {
 
     int finishClose(MinecraftClient client, int age) {
         var player = client.player;
+        var manager = client.interactionManager;
+        if (player == null || manager == null) {
+            return -1;
+        }
         if (borrowed < 0) {
             return isBase(player.currentScreenHandler) ? 1 : -1;
         }
@@ -166,9 +184,9 @@ final class QuickCrossBoxSortContainer {
                 phase = 3;
                 deadline = age + 100;
                 if (target instanceof BlockHitResult hit) {
-                    client.interactionManager.interactBlock(player, Hand.MAIN_HAND, hit);
+                    manager.interactBlock(player, Hand.MAIN_HAND, hit);
                 } else if (target instanceof EntityHitResult hit) {
-                    client.interactionManager.interactEntity(player, hit.getEntity(), Hand.MAIN_HAND);
+                    manager.interactEntity(player, hit.getEntity(), Hand.MAIN_HAND);
                 }
             }
         }
@@ -185,12 +203,12 @@ final class QuickCrossBoxSortContainer {
                     || box.getCount() != 1
                     || !QuickCrossBoxSortInventory.isVanillaShulkerBox(box)
                     || !menu.getCursorStack().isEmpty()
-                    || !movable(client, source, slot(borrowed), box)) {
+                    || !movable(player, source, slot(borrowed), box)) {
                 return -1;
             }
             boxKey = new QuickCrossBoxSortStackKey(box);
-            click(client, source);
-            click(client, slot(borrowed));
+            click(manager, player, source);
+            click(manager, player, slot(borrowed));
             phase = 5;
             clickedAt = age;
             deadline = age + 100;
@@ -209,23 +227,27 @@ final class QuickCrossBoxSortContainer {
     }
 
     void reveal(MinecraftClient client) {
-        if (isBase(client.player.currentScreenHandler)) {
+        var player = client.player;
+        if (player != null && isBase(player.currentScreenHandler)) {
             client.setScreen(screen);
         }
     }
 
     private boolean targetExists(MinecraftClient client) {
-        return target instanceof BlockHitResult hit ? client.world.getBlockState(hit.getBlockPos()).getBlock() == block
-                : target instanceof EntityHitResult entityHit && !entityHit.getEntity().isRemoved();
+        if (target instanceof BlockHitResult hit) {
+            var world = client.world;
+            return world != null && world.getBlockState(hit.getBlockPos()).getBlock() == block;
+        }
+        return target instanceof EntityHitResult hit && !hit.getEntity().isRemoved();
     }
 
-    private boolean movable(MinecraftClient client, int source, int destination, ItemStack stack) {
+    private boolean movable(ClientPlayerEntity player, int source, int destination, ItemStack stack) {
         return source >= 0 && destination >= 0 && !QuickCrossBoxSortProtection.isLocked(temporarySlot)
                 && !QuickContainerLock.isLockedSlot(menu, source) && !QuickContainerLock.isLockedSlot(menu, destination)
-                && menu.getSlot(source).canTakeItems(client.player) && menu.getSlot(destination).canInsert(stack);
+                && menu.getSlot(source).canTakeItems(player) && menu.getSlot(destination).canInsert(stack);
     }
 
-    private void click(MinecraftClient client, int slot) {
-        client.interactionManager.clickSlot(menu.syncId, slot, 0, SlotActionType.PICKUP, client.player);
+    private void click(ClientPlayerInteractionManager manager, ClientPlayerEntity player, int slot) {
+        manager.clickSlot(menu.syncId, slot, 0, SlotActionType.PICKUP, player);
     }
 }

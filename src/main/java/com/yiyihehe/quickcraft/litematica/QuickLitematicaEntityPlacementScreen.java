@@ -290,8 +290,9 @@ final class QuickLitematicaEntityPlacementScreen extends QuickLitematicaEntityPl
     }
 
     boolean handlePlacementResult(QuickLitematicaEntityPlacement.PlacementRequestResult result) {
-        if (result.evaluation() != null) {
-            this.applyEvaluation(result.evaluation());
+        var evaluation = result.evaluation();
+        if (evaluation != null) {
+            this.applyEvaluation(evaluation);
         }
         return shouldCloseAfterPlacement(result.outcome(), this.countUnplacedCandidates());
     }

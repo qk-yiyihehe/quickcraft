@@ -44,10 +44,11 @@ public final class QuickFillContainerRecipeAccess {
             RecipeType<T> recipeType,
             ItemStack stack
     ) {
-        return client.world.getRecipeManager().getFirstMatch(
+        var world = client.world;
+        return world != null && world.getRecipeManager().getFirstMatch(
                 recipeType,
                 new SingleStackRecipeInput(stack),
-                client.world
+                world
         ).isPresent();
     }
 }

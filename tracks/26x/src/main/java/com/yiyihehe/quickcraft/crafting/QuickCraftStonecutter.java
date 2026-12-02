@@ -159,7 +159,6 @@ public class QuickCraftStonecutter implements ClientModInitializer {
         batchSentAtNanos = 0L;
         batchStartRevision = handler.getStateId();
         logCraft("会话开始：" + (rapid ? "持续合成" : "单次合成") + (fromButton ? "，按钮触发" : "，热键触发"));
-        if (rapid) {}
         pump(client);
         return true;
     }
@@ -700,7 +699,7 @@ public class QuickCraftStonecutter implements ClientModInitializer {
 
     private void sendStatusMessage(Minecraft client, Component message) {
         if (client.player != null) {
-            QuickCrossBoxSortStatus.show(message);
+            QuickCrossBoxSortStatus.showForClient(client, message);
         }
     }
 

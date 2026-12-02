@@ -45,7 +45,7 @@ final class QuickCrossBoxSortSession {
     private InventoryScreen backgroundInventory;
     private boolean closingOwnedBox;
     private boolean expectingHiddenContainerScreen;
-    private Screen hiddenContainerScreen;
+    private AbstractContainerScreen<?> hiddenContainerScreen;
     private State state;
     private int age;
     private int deadline;
@@ -1168,8 +1168,8 @@ final class QuickCrossBoxSortSession {
     private void continueAbortWithEmptyCursor(LocalPlayer player) {
         if (container != null && container.hasBorrowedBox()) {
             if (validOpenBoxMenu(player.containerMenu)
-                    || this.hiddenContainerScreen instanceof AbstractContainerScreen<?> hidden && hidden
-                            .getMenu() == player.containerMenu) {
+                    || this.hiddenContainerScreen != null
+                            && this.hiddenContainerScreen.getMenu() == player.containerMenu) {
                 closeOwnedBox(player);
             }
             this.state = State.ABORT_RETURN_CONTAINER;

@@ -1,5 +1,7 @@
 package com.yiyihehe.quickcraft.compat.voidwarehouse;
 
+import com.yiyihehe.quickcraft.QuickCraft;
+
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.QuickClientScreenAccess;
 import com.yiyihehe.quickcraft.mixin.MalilibGuiListAccessor;
@@ -48,7 +50,7 @@ public final class QuickLitematicaVoidWarehouseMaterials {
     private QuickLitematicaVoidWarehouseMaterials() {}
 
     public static boolean isInstalled() {
-        return FabricLoader.getInstance().isModLoaded("carpet_neko_addition");
+        return QuickCraft.isVoidWarehouseModLoaded();
     }
 
     public static void initialize() {
@@ -196,6 +198,10 @@ public final class QuickLitematicaVoidWarehouseMaterials {
         }
 
         nextRequestTick = tick + REFRESH_INTERVAL_TICKS;
+        sendRequest(protocol, ids);
+    }
+
+    private static void sendRequest(VoidWarehouseQuery protocol, List<String> ids) {
         int nonce = ++nextNonce;
         try {
             ClientPlayNetworking.send(protocol.createRequest(nonce, ids));

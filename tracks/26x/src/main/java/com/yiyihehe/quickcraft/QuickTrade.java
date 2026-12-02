@@ -547,11 +547,12 @@ public final class QuickTrade implements ClientModInitializer {
         if (matched != offer) {
             return TradeResult.LOCKED_PAYMENT_AMBIGUOUS;
         }
-        if (!handler.getCarried().isEmpty() || client.getConnection() == null) {
+        var connection = client.getConnection();
+        if (!handler.getCarried().isEmpty() || connection == null) {
             return TradeResult.BLOCKED;
         }
         // 原版对 -1 不执行自动补料；清除选中提示后，只发送明确来源的取放。
-        client.getConnection().send(new ServerboundSelectTradePacket(-1));
+        connection.send(new ServerboundSelectTradePacket(-1));
         handler.setSelectionHint(tradeIndex);
         if (!clearExplicitPayments(client, handler)) {
             return TradeResult.BLOCKED;
@@ -736,7 +737,6 @@ public final class QuickTrade implements ClientModInitializer {
             return;
         }
 
-        Minecraft client = Minecraft.getInstance();
         List<FavoriteTrade> favoriteTrades = FAVORITE_TRADES.computeIfAbsent(merchantKey, ignored -> new ArrayList<>());
         int favoriteIndex = findFavoriteTradeIndex(favoriteTrades, offer);
         if (favoriteIndex >= 0) {

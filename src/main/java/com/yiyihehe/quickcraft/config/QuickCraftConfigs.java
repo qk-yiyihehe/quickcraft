@@ -5,7 +5,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.yiyihehe.quickcraft.QuickCraft;
-import com.yiyihehe.quickcraft.compat.voidwarehouse.QuickLitematicaVoidWarehouseMaterials;
 import fi.dy.masa.malilib.config.ConfigUtils;
 import fi.dy.masa.malilib.config.IConfigBase;
 import fi.dy.masa.malilib.config.IConfigHandler;
@@ -1184,7 +1183,7 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 Hotkeys.CREATIVE_PACKING
         ).stream().filter(
                 hotkey -> hotkey != ProjectionTools.USE_VOID_WAREHOUSE_MATERIALS
-                        || QuickLitematicaVoidWarehouseMaterials.isInstalled()
+                        || QuickCraft.isVoidWarehouseModLoaded()
         ).toList();
     }
 

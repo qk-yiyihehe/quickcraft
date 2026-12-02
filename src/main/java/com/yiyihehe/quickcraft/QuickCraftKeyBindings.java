@@ -21,6 +21,10 @@ public final class QuickCraftKeyBindings {
         return keyBinding.isPressed() || client != null && isPhysicalKeyDown(client, keyBinding);
     }
 
+    public static boolean isVanillaKeyPressed(KeyBinding keyBinding) {
+        return keyBinding.isPressed();
+    }
+
     public static boolean isHotkeyDown(IKeybind keybind) {
         return keybind != null && keybind.isKeybindHeld();
     }

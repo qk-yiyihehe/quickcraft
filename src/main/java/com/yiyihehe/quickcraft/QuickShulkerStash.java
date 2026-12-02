@@ -179,6 +179,10 @@ public final class QuickShulkerStash {
     }
 
     private static void click(MinecraftClient client, ScreenHandler handler, int slotId, int button) {
-        client.interactionManager.clickSlot(handler.syncId, slotId, button, SlotActionType.PICKUP, client.player);
+        var manager = client.interactionManager;
+        var player = client.player;
+        if (manager != null && player != null) {
+            manager.clickSlot(handler.syncId, slotId, button, SlotActionType.PICKUP, player);
+        }
     }
 }
