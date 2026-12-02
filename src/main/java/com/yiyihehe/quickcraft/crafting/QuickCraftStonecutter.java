@@ -22,7 +22,9 @@ import net.minecraft.client.network.ClientPlayNetworkHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import static com.yiyihehe.quickcraft.crafting.QuickCraftMouseCraftAckRules.*;
 
@@ -36,6 +38,8 @@ public class QuickCraftStonecutter implements ClientModInitializer {
     private static final int INPUT_SLOT = 0;
     private static final int OUTPUT_SLOT = 1;
     private static final int MAX_PICKUP_WAIT_TICKS = 10;
+    private static final int REFILL_SOURCE_SETTLING = -2;
+    private static final long REFILL_SLOT_REUSE_DELAY_NANOS = TimeUnit.MILLISECONDS.toNanos(500);
     // 自循环配方在不限速时也必须让出客户端线程，由下一 tick 继续。
     private static final int MAX_BATCHES_PER_PUMP = 64;
     private final QuickCraftStonecutterAccess access = new QuickCraftStonecutterAccess();
@@ -55,6 +59,7 @@ public class QuickCraftStonecutter implements ClientModInitializer {
     private boolean noIngredientRescueAttempted;
     private final QuickCraftRateLimiter rateLimiter = new QuickCraftRateLimiter();
     private int pickupWaitTicks;
+    private final long[] refillSlotUsedAt = new long[36];
 
     enum Phase {
         REFILL, SELECT, OUTPUT
@@ -160,6 +165,7 @@ public class QuickCraftStonecutter implements ClientModInitializer {
         sprayInventoryCleared = false;
         noIngredientRescueAttempted = false;
         pickupWaitTicks = MAX_PICKUP_WAIT_TICKS;
+        Arrays.fill(refillSlotUsedAt, 0L);
         sessionId = ++nextSessionId;
         batchId = 0L;
         inputRecoveryAttempted = false;
@@ -222,6 +228,9 @@ public class QuickCraftStonecutter implements ClientModInitializer {
                 boolean refilled = !handler.getSlot(INPUT_SLOT).hasStack();
                 if (refilled) {
                     int source = findBestSupplyIngredientSlot(client.player.getInventory(), handler, lockedRecipe);
+                    if (source == REFILL_SOURCE_SETTLING) {
+                        return;
+                    }
                     if (source < 0) {
                         if (rapidCraftingActive && !noIngredientRescueAttempted && unlockedEmptySlots(handler) == 0) {
                             noIngredientRescueAttempted = true;
@@ -244,6 +253,11 @@ public class QuickCraftStonecutter implements ClientModInitializer {
                     beginBatch(Phase.REFILL);
                     batchSourceSlot = playerInventoryIndexToHandlerSlot(source);
                     batchSourceCount = handler.getSlot(batchSourceSlot).getStack().getCount();
+                    if (rapidCraftingActive && client.getServer() == null && !matchesLockedInput(
+                            lockedResultTemplate
+                    )) {
+                        refillSlotUsedAt[source] = batchSentAtNanos;
+                    }
                     click(client, batchSourceSlot, 0, SlotActionType.QUICK_MOVE);
                 } else {
                     beginBatch(Phase.OUTPUT);
@@ -592,6 +606,9 @@ public class QuickCraftStonecutter implements ClientModInitializer {
         int bestIndex = -1;
         int bestTotalCount = -1;
         int bestStackCount = -1;
+        boolean bestUnused = false;
+        boolean settlingSource = false;
+        long now = System.nanoTime();
 
         for (int invIndex = 0; invIndex < mainStacks(inventory).size(); invIndex++) {
             ItemStack stack = mainStacks(inventory).get(invIndex);
@@ -606,15 +623,24 @@ public class QuickCraftStonecutter implements ClientModInitializer {
                 continue;
             }
 
+            // SHIFT 取出的产物可以回到刚腾空的来源槽，旧库存快照却可能还显示该槽是原料。
+            long usedAt = refillSlotUsedAt[invIndex];
+            boolean unused = usedAt == 0L;
+            if (!unused && now - usedAt < REFILL_SLOT_REUSE_DELAY_NANOS) {
+                settlingSource = true;
+                continue;
+            }
             int totalCount = countMatchingUnlockedItems(inventory, handler, stack);
-            if (totalCount > bestTotalCount || (totalCount == bestTotalCount && stack.getCount() > bestStackCount)) {
+            if ((unused && !bestUnused) || (unused == bestUnused && (totalCount > bestTotalCount
+                    || (totalCount == bestTotalCount && stack.getCount() > bestStackCount)))) {
+                bestUnused = unused;
                 bestTotalCount = totalCount;
                 bestStackCount = stack.getCount();
                 bestIndex = invIndex;
             }
         }
 
-        return bestIndex;
+        return bestIndex < 0 && settlingSource ? REFILL_SOURCE_SETTLING : bestIndex;
     }
 
     private int countMatchingUnlockedItems(
