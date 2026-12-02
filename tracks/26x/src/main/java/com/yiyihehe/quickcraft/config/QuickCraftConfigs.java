@@ -869,6 +869,10 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 false,
                 ""
         ).apply(PROJECTION_TRANSLATION_PREFIX);
+        public static final ConfigBooleanHotkeyed USE_VOID_WAREHOUSE_FOR_CONTAINER_FILL =
+                new ConfigBooleanHotkeyed("useVoidWarehouseForContainerFill", false, "").apply(
+                        PROJECTION_TRANSLATION_PREFIX
+                );
         public static final List<IConfigBase> OPTIONS = List.of(
                 SHOW_LITEMATICA_3D_PREVIEW,
                 AUTO_DISABLE_SHADERS_FOR_3D_PREVIEW,
@@ -891,6 +895,7 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 ENABLE_LITEMATICA_SHULKER_MATERIAL_RESTOCK,
                 LITEMATICA_SHULKER_MATERIAL_ORDERLY_STORAGE,
                 USE_VOID_WAREHOUSE_MATERIALS,
+                USE_VOID_WAREHOUSE_FOR_CONTAINER_FILL,
                 ALLOW_EASY_PLACE_VANILLA_INTERACTIONS,
                 ALLOW_EASY_PLACE_ICE_OVER_SOURCE_WATER,
                 ALLOW_EASY_PLACE_WATER_BUCKET,
@@ -1159,6 +1164,7 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 ProjectionTools.SHOW_LITEMATICA_MATERIAL_REPLACEMENTS,
                 ProjectionTools.INCLUDE_ENDER_CHEST_IN_MATERIAL_HUD,
                 ProjectionTools.USE_VOID_WAREHOUSE_MATERIALS,
+                ProjectionTools.USE_VOID_WAREHOUSE_FOR_CONTAINER_FILL,
                 ProjectionTools.PERSIST_PROJECTION_FEATURES,
                 ProjectionTools.PERSIST_SCHEMATIC_VERIFIER,
                 ProjectionTools.ENABLE_AUTO_COLLECT_MATERIALS,
@@ -1188,8 +1194,9 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 Hotkeys.TOGGLE_CONTAINER_TOOL_MODE,
                 Hotkeys.CREATIVE_PACKING
         ).stream().filter(
-                hotkey -> hotkey != ProjectionTools.USE_VOID_WAREHOUSE_MATERIALS
-                        || QuickCraft.isVoidWarehouseModLoaded()
+                hotkey -> QuickCraft.isVoidWarehouseModLoaded()
+                        || (hotkey != ProjectionTools.USE_VOID_WAREHOUSE_MATERIALS
+                        && hotkey != ProjectionTools.USE_VOID_WAREHOUSE_FOR_CONTAINER_FILL)
         ).toList();
     }
 
@@ -1241,6 +1248,7 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 ProjectionTools.SHOW_LITEMATICA_MATERIAL_REPLACEMENTS,
                 ProjectionTools.INCLUDE_ENDER_CHEST_IN_MATERIAL_HUD,
                 ProjectionTools.USE_VOID_WAREHOUSE_MATERIALS,
+                ProjectionTools.USE_VOID_WAREHOUSE_FOR_CONTAINER_FILL,
                 ProjectionTools.PERSIST_PROJECTION_FEATURES,
                 ProjectionTools.PERSIST_SCHEMATIC_VERIFIER,
                 ProjectionTools.ENABLE_AUTO_COLLECT_MATERIALS,
@@ -1414,6 +1422,11 @@ public final class QuickCraftConfigs implements IConfigHandler {
     /** 是否把虚空仓库库存计入投影/容器材料的「已有数量」。 */
     public static boolean isVoidWarehouseMaterialSourceEnabled() {
         return ProjectionTools.USE_VOID_WAREHOUSE_MATERIALS.getBooleanValue();
+    }
+
+    /** 容器填充是否优先从虚空仓库取料（取不到时仍用背包兜底）。 */
+    public static boolean isVoidWarehouseContainerFillEnabled() {
+        return ProjectionTools.USE_VOID_WAREHOUSE_FOR_CONTAINER_FILL.getBooleanValue();
     }
 
     public static boolean isLitematicaShulkerMaterialRestockWithQuickShulkerEnabled() {
