@@ -811,11 +811,7 @@ final class QuickLitematicaPreviewSchematicFiles {
                 if (formatVersion == LitematicaSchematic.SCHEMATIC_VERSION
                         && declaredSourceVersion == LitematicaSchematic.MINECRAFT_DATA_VERSION) {
                     LOGGER.info("预处理原始NBT直接采用：路径={}，无需再次解压源文件", sourcePath);
-                    return new LitematicaSchematic(
-                            sourcePath,
-                            fi.dy.masa.malilib.util.data.tag.converter.DataConverterNbt.fromVanillaCompound(root),
-                            FileType.LITEMATICA_SCHEMATIC
-                    );
+                    return QuickLitematicaPreviewAccess.fromPreviewNbt(sourcePath, root);
                 }
                 return null;
             }

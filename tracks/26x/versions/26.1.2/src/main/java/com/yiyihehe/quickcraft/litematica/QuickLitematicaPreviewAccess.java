@@ -18,6 +18,8 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import com.mojang.math.Axis;
 import com.yiyihehe.quickcraft.mixin.RenderLayerAccessor;
+import fi.dy.masa.litematica.schematic.LitematicaSchematic;
+import fi.dy.masa.litematica.util.FileType;
 import net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
@@ -33,6 +35,7 @@ import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Util;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.jetbrains.annotations.Nullable;
@@ -43,6 +46,7 @@ import org.joml.Vector4f;
 import org.lwjgl.system.MemoryStack;
 
 import java.nio.ByteBuffer;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -79,6 +83,10 @@ public final class QuickLitematicaPreviewAccess {
     static String structureFingerprint(fi.dy.masa.litematica.schematic.LitematicaSchematic schematic) {
         net.minecraft.nbt.CompoundTag root = schematic.writeToNBT();
         return QuickLitematicaPreviewSchematicFiles.normalizedStructureFingerprint(root);
+    }
+
+    static LitematicaSchematic fromPreviewNbt(Path path, CompoundTag nbt) {
+        return new LitematicaSchematic(path, nbt, FileType.LITEMATICA_SCHEMATIC);
     }
 
     public static VertexConsumer delegateSetUv3(VertexConsumer consumer, float u, float v) {

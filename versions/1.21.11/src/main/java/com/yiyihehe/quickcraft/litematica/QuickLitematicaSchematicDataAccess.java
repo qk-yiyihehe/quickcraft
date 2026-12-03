@@ -14,9 +14,10 @@ final class QuickLitematicaSchematicDataAccess {
             java.nio.file.Path source,
             NbtCompound nbt
     ) {
+        // 0.26.11 和 0.26.12 只提供原生 NBT 构造器。
         return new fi.dy.masa.litematica.schematic.LitematicaSchematic(
                 source,
-                DataConverterNbt.fromVanillaCompound(nbt),
+                nbt,
                 fi.dy.masa.litematica.util.FileType.LITEMATICA_SCHEMATIC
         );
     }

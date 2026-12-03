@@ -20,6 +20,9 @@ import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.IndexType;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import com.yiyihehe.quickcraft.mixin.QuickPictureInPictureRendererAccessor;
+import fi.dy.masa.litematica.schematic.LitematicaSchematic;
+import fi.dy.masa.litematica.util.FileType;
+import fi.dy.masa.malilib.util.data.tag.converter.DataConverterNbt;
 import net.fabricmc.fabric.api.client.rendering.v1.PictureInPictureRendererRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
@@ -31,6 +34,7 @@ import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.rendertype.PreparedRenderType;
 import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Util;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -40,6 +44,7 @@ import org.joml.Vector4f;
 import org.lwjgl.system.MemoryStack;
 
 import java.nio.ByteBuffer;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -76,6 +81,10 @@ public final class QuickLitematicaPreviewAccess {
         net.minecraft.nbt.CompoundTag root = fi.dy.masa.malilib.util.data.tag.converter.DataConverterNbt
                 .toVanillaCompound(data);
         return QuickLitematicaPreviewSchematicFiles.normalizedStructureFingerprint(root);
+    }
+
+    static LitematicaSchematic fromPreviewNbt(Path path, CompoundTag nbt) {
+        return new LitematicaSchematic(path, DataConverterNbt.fromVanillaCompound(nbt), FileType.LITEMATICA_SCHEMATIC);
     }
 
     public static VertexConsumer delegateSetUv3(VertexConsumer consumer, float u, float v) {
