@@ -982,7 +982,15 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 "litematicaPreview3DLogs",
                 false
         ).apply(QuickCraft.MOD_ID + ".config.developer");
-        public static final List<IConfigBase> OPTIONS = List.of(MOUSE_CRAFT_ACK_LOGS, LITEMATICA_PREVIEW_3D_LOGS);
+        public static final ConfigBoolean LITEMATICA_CONTAINER_HIGHLIGHT_LOGS = new ConfigBoolean(
+                "litematicaContainerHighlightLogs",
+                false
+        ).apply(QuickCraft.MOD_ID + ".config.developer");
+        public static final List<IConfigBase> OPTIONS = List.of(
+                MOUSE_CRAFT_ACK_LOGS,
+                LITEMATICA_PREVIEW_3D_LOGS,
+                LITEMATICA_CONTAINER_HIGHLIGHT_LOGS
+        );
 
         private Developer() {}
 

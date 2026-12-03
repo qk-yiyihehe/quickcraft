@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.litematica;
 
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -9,6 +10,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 @org.junit.jupiter.api.extension.ExtendWith(com.yiyihehe.quickcraft.QuickCraftMinecraftTestBootstrap.class)
@@ -16,9 +19,7 @@ class QuickLitematicaContainerHighlightTest {
 
     @Test
     void scanKeepsGoodContainersAndPrunesInactiveFailures() throws Exception {
-        var client = org.mockito.Mockito.mock(net.minecraft.client.Minecraft.class);
-        var world = org.mockito.Mockito.mock(net.minecraft.client.multiplayer.ClientLevel.class);
-        client.level = world;
+        var world = org.mockito.Mockito.mock(ClientLevel.class);
         var registries = net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(
                 net.minecraft.core.registries.BuiltInRegistries.REGISTRY
         );
@@ -63,11 +64,6 @@ class QuickLitematicaContainerHighlightTest {
         failed.setAccessible(true);
         var failures = (java.util.Set<?>) failed.get(null);
         failures.clear();
-        var method = QuickLitematicaContainerHighlight.class.getDeclaredMethod(
-                "collectContainerPositions",
-                net.minecraft.client.Minecraft.class
-        );
-        method.setAccessible(true);
         var attempts = new java.util.concurrent.atomic.AtomicInteger();
         try (var data = org.mockito.Mockito.mockStatic(fi.dy.masa.litematica.data.DataManager.class);
                 var access = org.mockito.Mockito.mockStatic(QuickLitematicaDataCompat.class);
@@ -95,15 +91,15 @@ class QuickLitematicaContainerHighlightTest {
                 }
                 return call.callRealMethod();
             });
-            assertThat((java.util.List<?>) method.invoke(null, client)).hasSize(1);
-            assertThat((java.util.List<?>) method.invoke(null, client)).hasSize(1);
+            assertThat(scan(world)).hasSize(1);
+            assertThat(scan(world)).hasSize(1);
             assertThat(attempts).hasValue(1);
             assertThat(failures).hasSize(1);
             entries.remove(BlockPos.ZERO);
-            assertThat((java.util.List<?>) method.invoke(null, client)).hasSize(1);
+            assertThat(scan(world)).hasSize(1);
             assertThat(failures).isEmpty();
             entries.put(BlockPos.ZERO, chestWithStone());
-            assertThat((java.util.List<?>) method.invoke(null, client)).hasSize(2);
+            assertThat(scan(world)).hasSize(2);
             var second = org.mockito.Mockito.mock(
                     fi.dy.masa.litematica.schematic.placement.SchematicPlacement.class,
                     org.mockito.AdditionalAnswers.delegatesTo(placement)
@@ -114,7 +110,8 @@ class QuickLitematicaContainerHighlightTest {
             );
             entries.remove(BlockPos.ZERO);
             loading.clearInvocations();
-            assertThat((java.util.List<?>) method.invoke(null, client)).hasSize(2);
+            assertThat(scan(world)).extracting(QuickLitematicaContainerHighlight.ProjectedContainer::pos)
+                    .containsExactly(new BlockPos(1, 0, 0), new BlockPos(11, 0, 0));
             loading.verify(
                     () -> BlockEntity.loadStatic(
                             org.mockito.ArgumentMatchers.any(),
@@ -124,11 +121,28 @@ class QuickLitematicaContainerHighlightTest {
                     ),
                     org.mockito.Mockito.times(1)
             );
+            var pending = new QuickLitematicaContainerHighlight.Scan(world);
+            advance(pending);
+            org.mockito.Mockito.when(second.getOrigin()).thenReturn(new BlockPos(20, 0, 0));
+            assertThat(pending.finish()).isNull();
+            assertThat(scan(world)).extracting(QuickLitematicaContainerHighlight.ProjectedContainer::pos)
+                    .containsExactly(new BlockPos(1, 0, 0), new BlockPos(21, 0, 0));
             entries.get(new BlockPos(1, 0, 0)).put("Items", new net.minecraft.nbt.ListTag());
-            assertThat((java.util.List<?>) method.invoke(null, client)).isEmpty();
+            assertThat(scan(world)).isEmpty();
         } finally {
             failures.clear();
         }
+    }
+
+    private static List<QuickLitematicaContainerHighlight.ProjectedContainer> scan(ClientLevel world) {
+        var scan = new QuickLitematicaContainerHighlight.Scan(world);
+        advance(scan);
+        return scan.finish();
+    }
+
+    private static void advance(QuickLitematicaContainerHighlight.Scan scan) {
+        assertThat(scan.advance(System.nanoTime() - 1L)).isFalse();
+        assertThat(scan.advance(System.nanoTime() + 1_000_000_000L)).isTrue();
     }
 
     private static net.minecraft.nbt.CompoundTag chestWithStone() {
