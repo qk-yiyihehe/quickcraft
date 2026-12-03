@@ -46,6 +46,10 @@ public final class QuickStashShulkerTransfer {
     }
 
     static boolean start(AbstractContainerScreen<?> screen, int inventorySlot, boolean closeAfter) {
+        return QuickContainerLock.callForAction(QuickSlotLockAction.SHULKER_STASH, () -> startWithSlotPolicy(screen, inventorySlot, closeAfter));
+    }
+
+    private static boolean startWithSlotPolicy(AbstractContainerScreen<?> screen, int inventorySlot, boolean closeAfter) {
         if (session != null) {
             return true;
         }
@@ -77,6 +81,10 @@ public final class QuickStashShulkerTransfer {
     }
 
     static void onClientTick(Minecraft client) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.SHULKER_STASH, () -> onClientTickWithSlotPolicy(client));
+    }
+
+    private static void onClientTickWithSlotPolicy(Minecraft client) {
         if (session == null) {
             return;
         }

@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.mixin;
 
+import com.yiyihehe.quickcraft.QuickContainerLock;
 import com.yiyihehe.quickcraft.QuickCrossBoxSort;
 import com.yiyihehe.quickcraft.crafting.QuickCraftWorkbenchShulker;
 import net.minecraft.client.Minecraft;
@@ -30,7 +31,7 @@ public abstract class QuickContainerBackgroundFillInputMixin {
 
     @Inject(method = "mouseReleased", at = @At("HEAD"), cancellable = true)
     private void quickcraft$blockWorkbenchRefillRelease(MouseButtonEvent event, CallbackInfoReturnable<Boolean> cir) {
-        if (QuickCrossBoxSort.blocksInventoryInput((AbstractContainerScreen<?>) (Object) this)
+        if (QuickContainerLock.hasSlotLockPanel(this) || QuickCrossBoxSort.blocksInventoryInput((AbstractContainerScreen<?>) (Object) this)
                 || QuickCraftWorkbenchShulker.shouldBlockWorkbenchInput()) {
             cir.setReturnValue(true);
         }
@@ -43,7 +44,7 @@ public abstract class QuickContainerBackgroundFillInputMixin {
             double deltaY,
             CallbackInfoReturnable<Boolean> cir
     ) {
-        if (QuickCrossBoxSort.blocksInventoryInput((AbstractContainerScreen<?>) (Object) this)
+        if (QuickContainerLock.hasSlotLockPanel(this) || QuickCrossBoxSort.blocksInventoryInput((AbstractContainerScreen<?>) (Object) this)
                 || QuickCraftWorkbenchShulker.shouldBlockWorkbenchInput()) {
             cir.setReturnValue(true);
         }
@@ -51,6 +52,10 @@ public abstract class QuickContainerBackgroundFillInputMixin {
 
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
     private void quickcraft$blockWorkbenchRefillKey(KeyEvent event, CallbackInfoReturnable<Boolean> cir) {
+        if (QuickContainerLock.handleSlotLockEditorKey(this, event.isEscape())) {
+            cir.setReturnValue(true);
+            return;
+        }
         if (QuickCrossBoxSort.consumeInventoryKey((AbstractContainerScreen<?>) (Object) this, event.isEscape())) {
             cir.setReturnValue(true);
             return;

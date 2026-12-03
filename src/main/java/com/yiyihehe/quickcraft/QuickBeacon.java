@@ -72,6 +72,10 @@ public final class QuickBeacon implements ClientModInitializer {
     }
 
     private void onClientTick(MinecraftClient client) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.BEACON, () -> onClientTickWithSlotPolicy(client));
+    }
+
+    private void onClientTickWithSlotPolicy(MinecraftClient client) {
         if (!QuickCraftConfigs.isQuickBeaconEnabled()) {
             clearPendingState();
         }

@@ -3,7 +3,7 @@ package com.yiyihehe.quickcraft.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.yiyihehe.quickcraft.QuickContainerLock;
-import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
+import com.yiyihehe.quickcraft.QuickSlotLockAction;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
@@ -26,7 +26,7 @@ public abstract class QuickContainerLockMinecraftClientMixin {
             boolean entireStack,
             Operation<Boolean> original
     ) {
-        if (QuickContainerLock.isLockedPlayerHotbarSlot(player.getInventory().getSelectedSlot())) {
+        if (QuickContainerLock.blocksHotbarInput(player.getInventory().getSelectedSlot(), QuickSlotLockAction.VANILLA_DROP)) {
             return false;
         }
 
@@ -47,8 +47,7 @@ public abstract class QuickContainerLockMinecraftClientMixin {
         if (player != null
                 && packet instanceof ServerboundPlayerActionPacket action
                 && action.getAction() == ServerboundPlayerActionPacket.Action.SWAP_ITEM_WITH_OFFHAND
-                && !QuickCraftConfigs.areManualLockedSlotInteractionsAllowed()
-                && QuickContainerLock.isLockedPlayerHotbarSlot(player.getInventory().getSelectedSlot())) {
+                && QuickContainerLock.blocksHotbarInput(player.getInventory().getSelectedSlot(), QuickSlotLockAction.MANUAL)) {
             return;
         }
         original.call(connection, packet);

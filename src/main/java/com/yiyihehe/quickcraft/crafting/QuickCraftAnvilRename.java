@@ -1,5 +1,7 @@
 package com.yiyihehe.quickcraft.crafting;
 
+import com.yiyihehe.quickcraft.QuickSlotLockAction;
+
 import com.yiyihehe.quickcraft.render.QuickCrossBoxSortStatus;
 
 import com.yiyihehe.quickcraft.QuickContainerLock;
@@ -101,6 +103,10 @@ public final class QuickCraftAnvilRename implements ClientModInitializer {
     }
 
     public static void onServerContainerUpdate(int syncId, int slotId) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.ANVIL_RENAME, () -> onServerContainerUpdateWithSlotPolicy(syncId, slotId));
+    }
+
+    private static void onServerContainerUpdateWithSlotPolicy(int syncId, int slotId) {
         QuickCraftAnvilRename active = instance;
         if (active == null || !active.rapidRenameActive || active.sessionHandler == null
                 || active.sessionHandler.syncId != syncId) {
@@ -118,6 +124,10 @@ public final class QuickCraftAnvilRename implements ClientModInitializer {
     }
 
     private void onClientTick(MinecraftClient client) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.ANVIL_RENAME, () -> onClientTickWithSlotPolicy(client));
+    }
+
+    private void onClientTickWithSlotPolicy(MinecraftClient client) {
         if (!QuickCraftConfigs.isAnvilRenameQuickCraftEnabled() || !isAnvilContextValid(client)) {
             resetAll();
             return;

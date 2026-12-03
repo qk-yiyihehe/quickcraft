@@ -80,6 +80,10 @@ public final class QuickTransfer implements ClientModInitializer {
     }
 
     public static boolean handleQuickTransferHotkey(IKeybind keybind) {
+        return QuickContainerLock.callForAction(QuickSlotLockAction.TRANSFER, () -> handleQuickTransferHotkeyWithSlotPolicy(keybind));
+    }
+
+    private static boolean handleQuickTransferHotkeyWithSlotPolicy(IKeybind keybind) {
         Minecraft client = Minecraft.getInstance();
         if (!(getCurrentScreen(client) instanceof AbstractContainerScreen<?> screen) || !canUseQuickTransfer(
                 client,
@@ -106,6 +110,10 @@ public final class QuickTransfer implements ClientModInitializer {
     }
 
     public static boolean handleSlotQuickTransferHotkey(IKeybind keybind) {
+        return QuickContainerLock.callForAction(QuickSlotLockAction.TRANSFER, () -> handleSlotQuickTransferHotkeyWithSlotPolicy(keybind));
+    }
+
+    private static boolean handleSlotQuickTransferHotkeyWithSlotPolicy(IKeybind keybind) {
         if (!isTransferHotkeyDown(keybind)) {
             return false;
         }
@@ -137,6 +145,10 @@ public final class QuickTransfer implements ClientModInitializer {
     }
 
     public static boolean handleQuickTransferRetainOneHotkey(IKeybind keybind) {
+        return QuickContainerLock.callForAction(QuickSlotLockAction.TRANSFER, () -> handleQuickTransferRetainOneHotkeyWithSlotPolicy(keybind));
+    }
+
+    private static boolean handleQuickTransferRetainOneHotkeyWithSlotPolicy(IKeybind keybind) {
         Minecraft client = Minecraft.getInstance();
         if (!(getCurrentScreen(client) instanceof AbstractContainerScreen<?> screen) || !canUseQuickTransfer(
                 client,
@@ -213,6 +225,15 @@ public final class QuickTransfer implements ClientModInitializer {
             double mouseY,
             double verticalAmount
     ) {
+        return QuickContainerLock.callForAction(QuickSlotLockAction.SCROLL_TRANSFER, () -> handleScrollTransferWithSlotPolicy(screen, mouseX, mouseY, verticalAmount));
+    }
+
+    private static boolean handleScrollTransferWithSlotPolicy(
+            AbstractContainerScreen<?> screen,
+            double mouseX,
+            double mouseY,
+            double verticalAmount
+    ) {
         Minecraft client = Minecraft.getInstance();
         if (verticalAmount == 0 || screen instanceof CreativeModeInventoryScreen || !canUseScrollTransfer(
                 client,
@@ -254,6 +275,10 @@ public final class QuickTransfer implements ClientModInitializer {
     }
 
     private void onClientTick(Minecraft client) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.TRANSFER, () -> onClientTickWithSlotPolicy(client));
+    }
+
+    private void onClientTickWithSlotPolicy(Minecraft client) {
         continueResultTransfer(client);
         refreshScrollMemory(client);
         TransferMode mode = getHeldTransferMode();
@@ -643,7 +668,8 @@ public final class QuickTransfer implements ClientModInitializer {
         AbstractContainerMenu handler = screen.getMenu();
         boolean fromStorage = isPlayerStorageSlot(source);
         boolean fromHotbar = isPlayerHotbarSlot(source);
-        if (!fromStorage && client.hasSingleplayerServer()) {
+        if (!fromStorage && client.hasSingleplayerServer()
+                && handler.slots.stream().noneMatch(slot -> QuickContainerLock.hasCustomizedLock(handler, slot))) {
             return false;
         }
         if (handler.slots.stream().noneMatch(target -> target != source
@@ -686,7 +712,9 @@ public final class QuickTransfer implements ClientModInitializer {
     ) {
         cancelResultTransfer();
         AbstractContainerMenu handler = screen.getMenu();
-        if (client.hasSingleplayerServer() || !needsLockedResultTransfer(handler, source, client)) {
+        if (!needsLockedResultTransfer(handler, source, client)
+                || (client.hasSingleplayerServer() && handler.slots.stream().noneMatch(
+                        slot -> QuickContainerLock.hasCustomizedLock(handler, slot)))) {
             client.gameMode.handleContainerInput(
                     handler.containerId,
                     source.index,
@@ -796,7 +824,12 @@ public final class QuickTransfer implements ClientModInitializer {
 
         cancelResultTransfer();
         if (ItemStack.isSameItem(transfer.result(), next)) {
-            moveResultRound(client, transfer.screen(), transfer.source(), transfer.result(), transfer.vanillaInput());
+            if (transfer.vanillaInput()) {
+                QuickContainerLock.runForAction(QuickSlotLockAction.VANILLA_QUICK_MOVE,
+                        () -> moveResultRound(client, transfer.screen(), transfer.source(), transfer.result(), true));
+            } else {
+                moveResultRound(client, transfer.screen(), transfer.source(), transfer.result(), false);
+            }
         }
     }
 
@@ -830,7 +863,8 @@ public final class QuickTransfer implements ClientModInitializer {
         boolean fromPlayer = isPlayerStorageSlot(slot);
         boolean fromHotbar = isPlayerHotbarSlot(slot);
         boolean localServer = client.hasSingleplayerServer();
-        if (!forceExplicit && localServer && (!fromPlayer || handler instanceof CraftingMenu)) {
+        if (!forceExplicit && localServer && (!fromPlayer || handler instanceof CraftingMenu)
+                && handler.slots.stream().noneMatch(target -> QuickContainerLock.hasCustomizedLock(handler, target))) {
             client.gameMode.handleContainerInput(
                     handler.containerId,
                     slot.index,

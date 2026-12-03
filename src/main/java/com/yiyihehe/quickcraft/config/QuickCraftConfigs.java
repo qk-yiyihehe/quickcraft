@@ -1064,6 +1064,11 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 "LEFT_SHIFT,BUTTON_1",
                 GUI_PRESS
         ).apply(HOTKEY_TRANSLATION_PREFIX);
+        public static final ConfigHotkey EDIT_SLOT_LOCK = new ConfigHotkey(
+                "editSlotLock",
+                "BUTTON_1",
+                KeybindSettings.create(KeybindSettings.Context.GUI, KeyAction.PRESS, false, false, false, true)
+        ).apply(HOTKEY_TRANSLATION_PREFIX);
         public static final ConfigHotkey SLOT_LOCK = new ConfigHotkey("slotLockHotkey", "LEFT_ALT,BUTTON_2", GUI_PRESS)
                 .apply(HOTKEY_TRANSLATION_PREFIX);
         public static final ConfigHotkey COPY_CONTAINER_TEMPLATE = new ConfigHotkey(
@@ -1105,6 +1110,7 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 QUICK_TRANSFER_RETAIN_ONE,
                 SLOT_QUICK_TRANSFER,
                 SLOT_LOCK,
+                EDIT_SLOT_LOCK,
                 COPY_CONTAINER_TEMPLATE,
                 CONTINUOUS_CONTAINER_FILL,
                 TOGGLE_CONTAINER_TOOL_MODE,
@@ -1188,6 +1194,7 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 Hotkeys.QUICK_TRANSFER_RETAIN_ONE,
                 Hotkeys.SLOT_QUICK_TRANSFER,
                 Hotkeys.SLOT_LOCK,
+                Hotkeys.EDIT_SLOT_LOCK,
                 Hotkeys.COPY_CONTAINER_TEMPLATE,
                 Hotkeys.CONTINUOUS_CONTAINER_FILL,
                 Hotkeys.TOGGLE_CONTAINER_TOOL_MODE,

@@ -45,4 +45,8 @@ public final class QuickContainerLockAccess {
             context.getMatrices().pop();
         }
     }
+
+    static void drawPanelSprite(DrawContext context, Identifier sprite, int x, int y, int width, int height) {
+        context.drawGuiTexture(sprite, x, y, width, height);
+    }
 }

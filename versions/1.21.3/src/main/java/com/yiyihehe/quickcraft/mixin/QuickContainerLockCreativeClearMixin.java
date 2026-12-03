@@ -3,6 +3,7 @@ package com.yiyihehe.quickcraft.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.yiyihehe.quickcraft.QuickContainerLock;
+import com.yiyihehe.quickcraft.QuickSlotLockAction;
 import net.minecraft.client.gui.screen.ingame.CreativeInventoryScreen;
 import net.minecraft.item.ItemStack;
 import net.minecraft.screen.slot.Slot;
@@ -18,7 +19,7 @@ public abstract class QuickContainerLockCreativeClearMixin {
                     value = "INVOKE",
                     target = "Lnet/minecraft/screen/slot/Slot;setStackNoCallbacks(Lnet/minecraft/item/ItemStack;)V"))
     private void quickcraft$keepLockedSlotDuringCreativeClear(Slot slot, ItemStack stack, Operation<Void> original) {
-        if (!QuickContainerLock.isLockedSlot(slot)) {
+        if (!QuickContainerLock.blocksFeatureSlot(slot, QuickSlotLockAction.CREATIVE_CLEAR)) {
             original.call(slot, stack);
         }
     }

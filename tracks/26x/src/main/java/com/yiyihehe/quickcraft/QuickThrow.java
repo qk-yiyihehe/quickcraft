@@ -150,6 +150,10 @@ public final class QuickThrow implements ClientModInitializer, IKeyboardInputHan
     }
 
     private void onClientTick(Minecraft client) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.QUICK_THROW, () -> onClientTickWithSlotPolicy(client));
+    }
+
+    private void onClientTickWithSlotPolicy(Minecraft client) {
         if (!client.getWindow().isFocused()) {
             pressedKeyboardKeys.clear();
             resetHoldGesture();
@@ -201,6 +205,10 @@ public final class QuickThrow implements ClientModInitializer, IKeyboardInputHan
     }
 
     private static boolean handleBoundThrow(ThrowMode mode) {
+        return QuickContainerLock.callForAction(QuickSlotLockAction.QUICK_THROW, () -> handleBoundThrowWithSlotPolicy(mode));
+    }
+
+    private static boolean handleBoundThrowWithSlotPolicy(ThrowMode mode) {
         Minecraft client = Minecraft.getInstance();
         if (!(getCurrentScreen(client) instanceof AbstractContainerScreen<?> screen) || !canUseQuickThrow(
                 client,

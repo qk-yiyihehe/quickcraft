@@ -65,6 +65,7 @@
 		"QuickContainerLockMerchantScreenHandlerMixin",
 		"QuickContainerLockMinecraftClientMixin",
 		"QuickContainerLockScreenMixin",
+		"QuickSlotLockMouseMixin",
 		"QuickContainerLockScreenHandlerMixin",
 		"QuickContainerLockSlotMixin",
 		"QuickShulkerOpenPacketMixin",

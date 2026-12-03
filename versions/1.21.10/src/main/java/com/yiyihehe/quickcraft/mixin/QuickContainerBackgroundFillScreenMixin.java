@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.mixin;
 
+import com.yiyihehe.quickcraft.QuickContainerLock;
 import com.yiyihehe.quickcraft.QuickCrossBoxSort;
 import com.yiyihehe.quickcraft.QuickContainerCopy;
 import com.yiyihehe.quickcraft.QuickMaterialCollector;
@@ -49,7 +50,7 @@ public abstract class QuickContainerBackgroundFillScreenMixin {
 
     @Inject(method = "mouseReleased", at = @At("HEAD"), cancellable = true)
     private void quickcraft$blockWorkbenchRefillRelease(Click click, CallbackInfoReturnable<Boolean> cir) {
-        if (QuickCrossBoxSort.blocksInventoryInput((HandledScreen<?>) (Object) this) || QuickCraftWorkbenchShulker
+        if (QuickContainerLock.hasSlotLockPanel(this) || QuickCrossBoxSort.blocksInventoryInput((HandledScreen<?>) (Object) this) || QuickCraftWorkbenchShulker
                 .shouldBlockWorkbenchInput()) {
             cir.setReturnValue(true);
         }
@@ -62,7 +63,7 @@ public abstract class QuickContainerBackgroundFillScreenMixin {
             double deltaY,
             CallbackInfoReturnable<Boolean> cir
     ) {
-        if (QuickCrossBoxSort.blocksInventoryInput((HandledScreen<?>) (Object) this) || QuickCraftWorkbenchShulker
+        if (QuickContainerLock.hasSlotLockPanel(this) || QuickCrossBoxSort.blocksInventoryInput((HandledScreen<?>) (Object) this) || QuickCraftWorkbenchShulker
                 .shouldBlockWorkbenchInput()) {
             cir.setReturnValue(true);
         }
@@ -70,6 +71,10 @@ public abstract class QuickContainerBackgroundFillScreenMixin {
 
     @Inject(method = "keyPressed", at = @At("HEAD"), cancellable = true)
     private void quickcraft$blockWorkbenchRefillKey(KeyInput input, CallbackInfoReturnable<Boolean> cir) {
+        if (QuickContainerLock.handleSlotLockEditorKey(this, input.key() == GLFW.GLFW_KEY_ESCAPE)) {
+            cir.setReturnValue(true);
+            return;
+        }
         if (QuickCrossBoxSort.consumeInventoryKey(
                 (HandledScreen<?>) (Object) this,
                 input.key() == GLFW.GLFW_KEY_ESCAPE

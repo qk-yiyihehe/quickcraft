@@ -1,6 +1,7 @@
 package com.yiyihehe.quickcraft.mixin;
 
 import com.yiyihehe.quickcraft.QuickContainerLock;
+import com.yiyihehe.quickcraft.QuickSlotLockAction;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.screen.slot.Slot;
 import org.spongepowered.asm.mixin.Mixin;
@@ -26,7 +27,7 @@ public abstract class JeiRecipeTransferMixin {
             remap = false)
     private static Collection<Slot> quickcraft$excludeLockedPlayerSlots(Collection<Slot> inventorySlots) {
         return inventorySlots.stream().filter(
-                slot -> !(slot.inventory instanceof PlayerInventory) || !QuickContainerLock.isLockedSlot(slot)
+                slot -> !(slot.inventory instanceof PlayerInventory) || !QuickContainerLock.blocksFeatureSlot(slot, QuickSlotLockAction.JEI_RECIPE)
         ).toList();
     }
 }

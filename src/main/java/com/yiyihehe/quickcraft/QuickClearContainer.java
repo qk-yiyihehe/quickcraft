@@ -175,6 +175,10 @@ public final class QuickClearContainer implements ClientModInitializer {
     }
 
     void clearContainer(HandledScreen<?> screen) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.CLEAR_CONTAINER, () -> clearContainerWithSlotPolicy(screen));
+    }
+
+    private void clearContainerWithSlotPolicy(HandledScreen<?> screen) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || client.interactionManager == null) {
             return;

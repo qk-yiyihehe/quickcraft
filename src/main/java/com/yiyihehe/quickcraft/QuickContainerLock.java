@@ -46,6 +46,7 @@ import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -91,6 +92,12 @@ public final class QuickContainerLock implements ClientModInitializer {
     private static final String OMMC_ELYTRA_SWAP_METHOD = "autoSwitch";
     private static final Identifier SLOT_LOCK_TEXTURE = Identifier.of("quickcraft", "textures/gui/slot_lock.png");
 
+    private static final ThreadLocal<QuickSlotLockAction> ACTION = new ThreadLocal<>();
+    private static final ThreadLocal<Integer> HAND_RESTOCK_TARGET = new ThreadLocal<>();
+    private static final Map<SlotKey, SlotRule> SLOT_RULES = new HashMap<>();
+    private static QuickSlotLockPanel slotLockPanel;
+    private static final Set<Integer> EDITOR_PRESSED_BUTTONS = new HashSet<>();
+
     private static final Set<String> LOCKED_CONTAINERS = new HashSet<>();
     private static final Set<String> MIGRATED_DOUBLE_CHESTS = new HashSet<>();
     private static final Set<Integer> LOCKED_PLAYER_SLOTS = new HashSet<>();
@@ -130,11 +137,260 @@ public final class QuickContainerLock implements ClientModInitializer {
 
     private void onClientTick(MinecraftClient client) {
         tickLingeringAutoElytraSession();
+        if (slotLockPanel != null && slotLockPanel.screen() != client.currentScreen) {
+            slotLockPanel = null;
+        }
         QuickPersistentState.onClientTick(client);
         validateSlotLockDrag(client);
         handleUseAttempt(client);
         processPendingOpen(client);
         clearCurrentScreenKeyIfNeeded(client);
+    }
+
+    public static void runForAction(QuickSlotLockAction action, Runnable task) {
+        callForAction(action, () -> {
+            task.run();
+            return null;
+        });
+    }
+
+    public static <T> T callForAction(QuickSlotLockAction action, Supplier<T> task) {
+        QuickSlotLockAction previous = ACTION.get();
+        ACTION.set(action);
+        try {
+            return task.get();
+        } finally {
+            if (previous == null) {
+                ACTION.remove();
+            } else {
+                ACTION.set(previous);
+            }
+        }
+    }
+
+    public static <T> T callForHandRestock(int target, Supplier<T> task) {
+        Integer previous = HAND_RESTOCK_TARGET.get();
+        HAND_RESTOCK_TARGET.set(target);
+        try {
+            return callForAction(QuickSlotLockAction.HAND_RESTOCK, task);
+        } finally {
+            if (previous == null) {
+                HAND_RESTOCK_TARGET.remove();
+            } else {
+                HAND_RESTOCK_TARGET.set(previous);
+            }
+        }
+    }
+
+    public static boolean hasCustomizedLock(ScreenHandler handler, Slot slot) {
+        return activeSlotRule(handler, slot) != null && isLockedSlot(handler, slot);
+    }
+
+    private static boolean blocksPlayerAction(SlotRule rule, int index) {
+        if (rule != null && ACTION.get() == QuickSlotLockAction.HAND_RESTOCK
+                && Integer.valueOf(index).equals(HAND_RESTOCK_TARGET.get())) {
+            return !rule.allowed().contains(QuickSlotLockAction.HAND_RESTOCK_RECEIVE);
+        }
+        return blocksAction(rule);
+    }
+
+    public static boolean blocksShulkerAccess(ScreenHandler handler, Slot slot) {
+        return playerSlotRule(slot.getIndex()) == null
+                ? isLockedSlot(handler, slot) : blocksConfiguredShulkerAccess(slot.getIndex());
+    }
+
+    public static boolean blocksConfiguredShulkerAccess(int index) {
+        SlotRule rule = playerSlotRule(index);
+        return rule != null && (ACTION.get() == null || !rule.contentsAllowed().contains(ACTION.get()));
+    }
+
+    public static void rememberInventoryShulkerMenu(ScreenHandler menu, int index) {
+        rememberHandlerKey(menu, QUICK_SHULKER_CONTAINER_KEY_PREFIX + index);
+    }
+
+    public static boolean hasProtectedShulkerSlots(int inventoryIndex) {
+        String key = QUICK_SHULKER_CONTAINER_KEY_PREFIX + inventoryIndex;
+        if (LOCKED_CONTAINERS.contains(key)) {
+            return true;
+        }
+        Set<Integer> slots = LOCKED_CONTAINER_SLOTS.get(key);
+        return slots != null && slots.stream().anyMatch(index -> isContainerSlotLocked(key, index));
+    }
+
+    private record SlotKey(String container, int index) {
+    }
+
+    private record SlotRule(
+            Set<QuickSlotLockAction> allowed,
+            Set<QuickSlotLockAction> contentsAllowed,
+            boolean inheritManual
+    ) {
+        boolean permits(QuickSlotLockAction action) {
+            return action == QuickSlotLockAction.MANUAL && inheritManual
+                    ? QuickCraftConfigs.areManualLockedSlotInteractionsAllowed() : allowed.contains(action);
+        }
+    }
+
+    private static SlotRule playerSlotRule(int index) {
+        return LOCKED_PLAYER_SLOTS.contains(index) ? SLOT_RULES.get(new SlotKey(PLAYER_CONTAINER_KEY, index)) : null;
+    }
+
+    private static SlotRule activeSlotRule(ScreenHandler handler, Slot slot) {
+        if (slot == null) {
+            return null;
+        }
+        slot = unwrapCreativeSlot(slot);
+        if (isPlayerStorageSlot(slot)) {
+            return playerSlotRule(slot.getIndex());
+        }
+        String key = getContainerKey(handler);
+        int index = getContainerSlotLockIndex(handler, slot);
+        Set<Integer> locked = LOCKED_CONTAINER_SLOTS.get(key);
+        return locked != null && locked.contains(index) ? SLOT_RULES.get(new SlotKey(key, index)) : null;
+    }
+
+    private static boolean blocksAction(SlotRule rule) {
+        QuickSlotLockAction action = ACTION.get();
+        return rule == null || action == null || !rule.permits(action);
+    }
+
+    public static boolean blocksHotbarInput(int index, QuickSlotLockAction action) {
+        if (!LOCKED_PLAYER_SLOTS.contains(index)) {
+            return false;
+        }
+        SlotRule rule = playerSlotRule(index);
+        return rule == null
+                ? action != QuickSlotLockAction.MANUAL || !QuickCraftConfigs.areManualLockedSlotInteractionsAllowed()
+                : !rule.permits(action);
+    }
+
+    public static boolean blocksFeatureSlot(Slot slot, QuickSlotLockAction action) {
+        return callForAction(action, () -> isLockedSlot(slot));
+    }
+
+    public static boolean blocksFeatureSlot(ScreenHandler handler, int slot, QuickSlotLockAction action) {
+        return callForAction(action, () -> isLockedSlot(handler, slot));
+    }
+
+    public static boolean blocksTradePayment(ScreenHandler handler, Slot slot) {
+        return callForAction(ACTION.get() == null ? QuickSlotLockAction.VANILLA_TRADE : ACTION.get(),
+                () -> isLockedSlot(handler, slot));
+    }
+
+    public static boolean handleSlotLockEditorHotkey(MinecraftClient client, boolean badgeOnly) {
+        return client.currentScreen instanceof HandledScreen<?> screen
+                && openSlotLockPanel(screen, getMouseX(client), getMouseY(client), badgeOnly);
+    }
+
+    public static boolean handleSlotLockEditorButton(MinecraftClient client, int button, boolean pressed) {
+        if (!pressed) {
+            if (!EDITOR_PRESSED_BUTTONS.remove(button)) {
+                return false;
+            }
+            if (button == 0 && slotLockPanel != null) {
+                slotLockPanel.endScrollDrag();
+            }
+            return true;
+        }
+        if (!(client.currentScreen instanceof HandledScreen<?> screen)) {
+            return false;
+        }
+        double x = getMouseX(client);
+        double y = getMouseY(client);
+        if (hasSlotLockPanel(screen)) {
+            if (!slotLockPanel.contains(x, y)) {
+                slotLockPanel = null;
+                return false;
+            }
+            EDITOR_PRESSED_BUTTONS.add(button);
+            if (button == 0) {
+                slotLockPanel.click(x, y);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    public static boolean handleSlotLockEditorMove(MinecraftClient client, double y) {
+        return hasSlotLockPanel(client.currentScreen) && slotLockPanel.dragScroll(y);
+    }
+
+    private static boolean openSlotLockPanel(HandledScreen<?> screen, double mouseX, double mouseY, boolean badgeOnly) {
+        if (hasSlotLockPanel(screen)) {
+            return true;
+        }
+        bindCurrentScreen(screen);
+        ScreenHandler handler = screen.getScreenHandler();
+        int left = getGuiLeft(screen);
+        int top = getGuiTop(screen);
+        for (Slot slot : handler.slots) {
+            if (!isLockableSlot(screen, slot) || (badgeOnly
+                    ? !shouldShowSlotLocks(screen) || !isLockedSlot(handler, slot)
+                            || !isMouseOverSlotLock(slot, left, top, mouseX, mouseY)
+                    : !isMouseOverSlot(slot, left, top, mouseX, mouseY))) {
+                continue;
+            }
+            Slot effective = unwrapCreativeSlot(slot);
+            boolean playerSlot = isPlayerStorageSlot(effective);
+            String key = playerSlot ? PLAYER_CONTAINER_KEY : getCurrentScreenContainerKey(screen);
+            if (key == null) {
+                continue;
+            }
+            int index = playerSlot ? effective.getIndex() : getContainerSlotLockIndex(handler, effective);
+            SlotKey slotKey = new SlotKey(key, index);
+            SlotRule stored = SLOT_RULES.get(slotKey);
+            EnumSet<QuickSlotLockAction> allowed = EnumSet.noneOf(QuickSlotLockAction.class);
+            EnumSet<QuickSlotLockAction> contents = EnumSet.noneOf(QuickSlotLockAction.class);
+            if (stored != null) {
+                allowed.addAll(stored.allowed());
+                contents.addAll(stored.contentsAllowed());
+            }
+            boolean inheritManual = stored == null || stored.inheritManual();
+            boolean initiallyAllowed = inheritManual ? QuickCraftConfigs.areManualLockedSlotInteractionsAllowed()
+                    : allowed.contains(QuickSlotLockAction.MANUAL);
+            if (initiallyAllowed) {
+                allowed.add(QuickSlotLockAction.MANUAL);
+            } else {
+                allowed.remove(QuickSlotLockAction.MANUAL);
+            }
+            clearSlotLockDrag();
+            slotLockPanel = new QuickSlotLockPanel(screen, left + slot.x, top + slot.y, allowed, contents,
+                    playerSlot && isShulkerBoxItem(effective.getStack()), () -> {
+                        if (playerSlot) {
+                            LOCKED_PLAYER_SLOTS.add(index);
+                        } else {
+                            LOCKED_CONTAINER_SLOTS.computeIfAbsent(key, ignored -> new HashSet<>()).add(index);
+                        }
+                        boolean keepInherited = inheritManual
+                                && allowed.contains(QuickSlotLockAction.MANUAL) == initiallyAllowed;
+                        SLOT_RULES.put(slotKey, new SlotRule(Set.copyOf(allowed), Set.copyOf(contents), keepInherited));
+                        QuickPersistentState.saveCurrentProfileState();
+                    });
+            return true;
+        }
+        return false;
+    }
+
+    public static boolean hasSlotLockPanel(Object screen) {
+        return slotLockPanel != null && slotLockPanel.screen() == screen;
+    }
+
+    public static boolean handleSlotLockEditorKey(Object screen, boolean escape) {
+        if (!hasSlotLockPanel(screen)) {
+            return false;
+        }
+        if (escape) {
+            slotLockPanel = null;
+        }
+        return true;
+    }
+
+    public static boolean handleSlotLockEditorScroll(MinecraftClient client, double amount) {
+        if (!hasSlotLockPanel(client.currentScreen) || !slotLockPanel.contains(getMouseX(client), getMouseY(client))) {
+            return false;
+        }
+        slotLockPanel.scroll(amount);
+        return true;
     }
 
     public static boolean shouldShowLockButton(HandledScreen<?> screen) {
@@ -459,6 +715,9 @@ public final class QuickContainerLock implements ClientModInitializer {
 
     public static void renderSlotLocks(HandledScreen<?> screen, DrawContext context, int guiLeft, int guiTop) {
         if (!shouldShowSlotLocks(screen)) {
+            if (hasSlotLockPanel(screen)) {
+                slotLockPanel.render(context);
+            }
             return;
         }
 
@@ -468,6 +727,9 @@ public final class QuickContainerLock implements ClientModInitializer {
             }
 
             renderSlotLockIcon(context, guiLeft + slot.x + SLOT_LOCK_X_OFFSET, guiTop + slot.y + SLOT_LOCK_Y_OFFSET);
+        }
+        if (hasSlotLockPanel(screen)) {
+            slotLockPanel.render(context);
         }
     }
 
@@ -534,12 +796,12 @@ public final class QuickContainerLock implements ClientModInitializer {
             }
         }
 
-        return LOCKED_PLAYER_SLOTS.contains(hotbarIndex);
+        return isLockedPlayerInventorySlot(hotbarIndex);
     }
 
     public static boolean hasLockedPlayerHotbarSlot() {
         for (int slotIndex : LOCKED_PLAYER_SLOTS) {
-            if (slotIndex >= 0 && slotIndex < HOTBAR_SLOT_COUNT) {
+            if (slotIndex >= 0 && slotIndex < HOTBAR_SLOT_COUNT && isLockedPlayerInventorySlot(slotIndex)) {
                 return true;
             }
         }
@@ -547,16 +809,31 @@ public final class QuickContainerLock implements ClientModInitializer {
     }
 
     public static boolean isLockedPlayerInventorySlot(int inventoryIndex) {
-        return inventoryIndex >= 0 && inventoryIndex < PLAYER_STORAGE_SLOT_COUNT && LOCKED_PLAYER_SLOTS.contains(
-                inventoryIndex
-        );
+        return inventoryIndex >= 0 && inventoryIndex < PLAYER_STORAGE_SLOT_COUNT
+                && LOCKED_PLAYER_SLOTS.contains(inventoryIndex) && blocksPlayerAction(playerSlotRule(inventoryIndex), inventoryIndex);
     }
 
     public static boolean isLockedPlayerHotbarSlot(int hotbarIndex) {
-        return hotbarIndex >= 0 && hotbarIndex < HOTBAR_SLOT_COUNT && LOCKED_PLAYER_SLOTS.contains(hotbarIndex);
+        return hotbarIndex >= 0 && hotbarIndex < HOTBAR_SLOT_COUNT && isLockedPlayerInventorySlot(hotbarIndex);
     }
 
     public static void dispatchManualSlotClick(
+            HandledScreen<?> screen,
+            int slotId,
+            int button,
+            SlotActionType actionType,
+            Runnable click
+    ) {
+        QuickSlotLockAction action = switch (actionType) {
+            case QUICK_MOVE -> QuickSlotLockAction.VANILLA_QUICK_MOVE;
+            case PICKUP_ALL -> QuickSlotLockAction.VANILLA_COLLECT;
+            case THROW -> QuickSlotLockAction.VANILLA_DROP;
+            default -> QuickSlotLockAction.MANUAL;
+        };
+        runForAction(action, () -> dispatchManualSlotClickWithPolicy(screen, slotId, button, actionType, click));
+    }
+
+    private static void dispatchManualSlotClickWithPolicy(
             HandledScreen<?> screen,
             int slotId,
             int button,
@@ -568,6 +845,10 @@ public final class QuickContainerLock implements ClientModInitializer {
         boolean manual = client.currentScreen == screen && QuickCraftConfigs.areManualLockedSlotInteractionsAllowed();
         if (client.currentScreen == screen && !QuickCrossBoxSortSessions.INSTANCE.blocksInventoryClicks()) {
             Slot slot = getSlot(handler, slotId);
+            SlotRule rule = activeSlotRule(handler, slot);
+            if (rule != null && blocksAction(rule)) {
+                return;
+            }
             if (slot != null && actionType == SlotActionType.QUICK_MOVE
                     && QuickTransfer.handleVanillaQuickMove(client, screen, slot)) {
                 return;
@@ -639,6 +920,10 @@ public final class QuickContainerLock implements ClientModInitializer {
     }
 
     public static boolean shouldProtectRecipePlacement(CraftRequestC2SPacket recipe) {
+        return QuickContainerLock.callForAction(QuickSlotLockAction.VANILLA_RECIPE, () -> shouldProtectRecipePlacementWithSlotPolicy(recipe));
+    }
+
+    private static boolean shouldProtectRecipePlacementWithSlotPolicy(CraftRequestC2SPacket recipe) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null) {
             return false;
@@ -687,6 +972,12 @@ public final class QuickContainerLock implements ClientModInitializer {
         boolean allowed = player instanceof ClientPlayerEntity && manualSlotTakePermission != null
                 ? manualSlotTakePermission
                 : QuickCraftConfigs.areManualLockedSlotInteractionsAllowed();
+        if (player instanceof ClientPlayerEntity && isLockedSlot(slot) && ACTION.get() != null) {
+            ScreenHandler handler = player.currentScreenHandler;
+            if (activeSlotRule(handler, slot) != null) {
+                return true;
+            }
+        }
         return !allowed && isLockedSlot(slot);
     }
 
@@ -697,11 +988,19 @@ public final class QuickContainerLock implements ClientModInitializer {
             SlotActionType actionType,
             boolean manual
     ) {
-        if (isLockedSlot(handler, slot)) {
-            return !manual || actionType == SlotActionType.THROW;
+        SlotRule rule = activeSlotRule(handler, slot);
+        if (isLockedSlot(handler, slot) && (!manual || rule != null || actionType == SlotActionType.THROW)) {
+            return true;
         }
-
-        return !manual && actionType == SlotActionType.SWAP && isLockedHotbarSwapTarget(handler, button);
+        if (actionType == SlotActionType.SWAP && button >= 0 && button < HOTBAR_SLOT_COUNT) {
+            SlotRule target = playerSlotRule(button);
+            if (target != null && ACTION.get() == null
+                    && (button == activeAutoElytraHotbarIndex || button == lingeringAutoElytraHotbarIndex)) {
+                return !target.allowed().contains(QuickSlotLockAction.AUTO_ELYTRA);
+            }
+            return target != null ? blocksPlayerAction(target, button) : !manual && isLockedHotbarSwapTarget(handler, button);
+        }
+        return false;
     }
 
     public static boolean shouldBlockClick(
@@ -794,7 +1093,9 @@ public final class QuickContainerLock implements ClientModInitializer {
         }
 
         Set<Integer> slots = LOCKED_CONTAINER_SLOTS.computeIfAbsent(key, ignored -> new HashSet<>());
-        if (!slots.add(containerSlotIndex)) {
+        if (slots.add(containerSlotIndex)) {
+            setDefaultRule(key, containerSlotIndex);
+        } else {
             slots.remove(containerSlotIndex);
             if (slots.isEmpty()) {
                 LOCKED_CONTAINER_SLOTS.remove(key);
@@ -805,11 +1106,17 @@ public final class QuickContainerLock implements ClientModInitializer {
     }
 
     private static void togglePlayerSlotLock(int inventoryIndex) {
-        if (!LOCKED_PLAYER_SLOTS.add(inventoryIndex)) {
+        if (LOCKED_PLAYER_SLOTS.add(inventoryIndex)) {
+            setDefaultRule(PLAYER_CONTAINER_KEY, inventoryIndex);
+        } else {
             LOCKED_PLAYER_SLOTS.remove(inventoryIndex);
         }
 
         QuickPersistentState.saveCurrentProfileState();
+    }
+
+    private static void setDefaultRule(String key, int index) {
+        SLOT_RULES.putIfAbsent(new SlotKey(key, index), new SlotRule(Set.of(), Set.of(), true));
     }
 
     private static boolean isLockableSlot(HandledScreen<?> screen, Slot slot) {
@@ -840,6 +1147,15 @@ public final class QuickContainerLock implements ClientModInitializer {
         MinecraftClient client = MinecraftClient.getInstance();
         ClientPlayerEntity localPlayer = client == null ? null : client.player;
         PlayerEntity owner = ((PlayerInventory) slot.inventory).player;
+        SlotRule rule = playerSlotRule(slot.getIndex());
+        if (rule != null) {
+            // 自定义权限按客户端发起的用途判断，集成端收到的原版包不携带这项信息。
+            return localPlayer != null && owner == localPlayer && (
+                    isAutoElytraSessionSlot(slot.getIndex()) && ACTION.get() == null
+                            ? !rule.allowed().contains(QuickSlotLockAction.AUTO_ELYTRA)
+                            : blocksPlayerAction(rule, slot.getIndex())
+            );
+        }
         // 保持房主的本地预测与集成端一致，LAN 客机使用自己的库存。
         return localPlayer != null && (owner == localPlayer || (owner instanceof ServerPlayerEntity && owner.getUuid()
                 .equals(localPlayer.getUuid()))) && !shouldBypassPlayerSlotLock(slot);
@@ -1209,7 +1525,7 @@ public final class QuickContainerLock implements ClientModInitializer {
         }
 
         Set<Integer> slots = LOCKED_CONTAINER_SLOTS.get(key);
-        return slots != null && slots.contains(slotIndex);
+        return slots != null && slots.contains(slotIndex) && blocksAction(SLOT_RULES.get(new SlotKey(key, slotIndex)));
     }
 
     private static int getContainerSlotLockIndex(ScreenHandler handler, Slot slot) {
@@ -1357,6 +1673,12 @@ public final class QuickContainerLock implements ClientModInitializer {
             MIGRATED_DOUBLE_CHESTS.add(canonical);
             if (hasPairedSlots) {
                 LOCKED_CONTAINER_SLOTS.computeIfAbsent(canonical, ignored -> new HashSet<>()).addAll(slots);
+                for (int index : slots) {
+                    SlotRule rule = SLOT_RULES.get(new SlotKey(legacy, index));
+                    if (rule != null) {
+                        SLOT_RULES.putIfAbsent(new SlotKey(canonical, index), rule);
+                    }
+                }
             }
             if (wholeLocked) {
                 LOCKED_CONTAINERS.add(canonical);
@@ -1388,6 +1710,9 @@ public final class QuickContainerLock implements ClientModInitializer {
 
     static void clearPersistentState() {
         clearSlotLockDrag();
+        slotLockPanel = null;
+        EDITOR_PRESSED_BUTTONS.clear();
+        SLOT_RULES.clear();
         LOCKED_CONTAINERS.clear();
         MIGRATED_DOUBLE_CHESTS.clear();
         LOCKED_PLAYER_SLOTS.clear();
@@ -1416,6 +1741,26 @@ public final class QuickContainerLock implements ClientModInitializer {
         readStringSet(getElement(state, "migratedDoubleChests"), MIGRATED_DOUBLE_CHESTS);
         readIntSet(getElement(state, "lockedPlayerSlots"), LOCKED_PLAYER_SLOTS);
 
+        JsonElement rules = getElement(state, "slotRules");
+        if (rules != null && rules.isJsonArray()) {
+            for (JsonElement element : rules.getAsJsonArray()) {
+                if (!element.isJsonObject()) {
+                    continue;
+                }
+                JsonObject entry = element.getAsJsonObject();
+                JsonElement key = entry.get("container");
+                JsonElement index = entry.get("slot");
+                if (key != null && key.isJsonPrimitive() && key.getAsJsonPrimitive().isString()
+                        && index != null && index.isJsonPrimitive() && index.getAsJsonPrimitive().isNumber()) {
+                    JsonElement inherit = entry.get("inheritManual");
+                    SLOT_RULES.put(new SlotKey(key.getAsString(), index.getAsInt()),
+                            new SlotRule(readActions(entry.get("allowed")), readActions(entry.get("contentsAllowed")),
+                                    inherit != null && inherit.isJsonPrimitive()
+                                            && inherit.getAsJsonPrimitive().isBoolean() && inherit.getAsBoolean()));
+                }
+            }
+        }
+
         JsonObject lockedContainerSlots = getObject(state, "lockedContainerSlots");
         if (lockedContainerSlots == null) {
             return;
@@ -1442,7 +1787,40 @@ public final class QuickContainerLock implements ClientModInitializer {
         }
         state.add("lockedContainerSlots", lockedContainerSlots);
 
+        JsonArray rules = new JsonArray();
+        SLOT_RULES.forEach((key, rule) -> {
+            JsonObject entry = new JsonObject();
+            entry.addProperty("container", key.container());
+            entry.addProperty("slot", key.index());
+            entry.addProperty("inheritManual", rule.inheritManual());
+            entry.add("allowed", writeActions(rule.allowed()));
+            entry.add("contentsAllowed", writeActions(rule.contentsAllowed()));
+            rules.add(entry);
+        });
+        state.add("slotRules", rules);
         root.add("containerLock", state);
+    }
+
+    private static Set<QuickSlotLockAction> readActions(JsonElement value) {
+        Set<String> names = new HashSet<>();
+        readStringSet(value, names);
+        EnumSet<QuickSlotLockAction> actions = EnumSet.noneOf(QuickSlotLockAction.class);
+        for (QuickSlotLockAction action : QuickSlotLockAction.values()) {
+            if (names.contains(action.key())) {
+                actions.add(action);
+            }
+        }
+        return actions;
+    }
+
+    private static JsonArray writeActions(Set<QuickSlotLockAction> actions) {
+        JsonArray values = new JsonArray();
+        for (QuickSlotLockAction action : QuickSlotLockAction.values()) {
+            if (actions.contains(action)) {
+                values.add(action.key());
+            }
+        }
+        return values;
     }
 
     private static JsonObject getObject(JsonObject root, String key) {

@@ -1,5 +1,7 @@
 package com.yiyihehe.quickcraft.crafting;
 
+import com.yiyihehe.quickcraft.QuickContainerLock;
+
 import net.minecraft.block.ShulkerBoxBlock;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.player.PlayerInventory;
@@ -95,7 +97,7 @@ final class QuickCraftWorkbenchShulkerOutput {
     private static Slot findBox(CraftingScreenHandler handler, ItemStack output) {
         Slot emptyCandidate = null;
         for (Slot slot : getPlayerStorageSlots(handler)) {
-            if (!slot.hasStack() || slot.getStack().getCount() != 1 || !isShulkerBox(slot.getStack())) {
+            if (QuickContainerLock.hasProtectedShulkerSlots(slot.getIndex()) || !slot.hasStack() || slot.getStack().getCount() != 1 || !isShulkerBox(slot.getStack())) {
                 continue;
             }
             QuickCraftWorkbenchShulkerContents.Contents contents = QuickCraftWorkbenchShulkerContents.get(
@@ -199,7 +201,7 @@ final class QuickCraftWorkbenchShulkerOutput {
         List<Slot> slots = new ArrayList<>();
         for (Slot slot : handler.slots) {
             if (slot.inventory instanceof PlayerInventory && slot.getIndex() >= 0 && slot
-                    .getIndex() < PlayerInventory.MAIN_SIZE && slot.isEnabled()) {
+                    .getIndex() < PlayerInventory.MAIN_SIZE && slot.isEnabled() && !QuickContainerLock.hasCustomizedLock(handler, slot)) {
                 slots.add(slot);
             }
         }

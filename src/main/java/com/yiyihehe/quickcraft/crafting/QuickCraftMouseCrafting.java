@@ -1,5 +1,7 @@
 package com.yiyihehe.quickcraft.crafting;
 
+import com.yiyihehe.quickcraft.QuickSlotLockAction;
+
 import com.yiyihehe.quickcraft.render.QuickCrossBoxSortStatus;
 
 import com.yiyihehe.quickcraft.QuickContainerLock;
@@ -80,6 +82,10 @@ final class QuickCraftMouseCrafting {
     }
 
     boolean handleCraftButton(boolean rapidCraft) {
+        return QuickContainerLock.callForAction(QuickSlotLockAction.CRAFT, () -> handleCraftButtonWithSlotPolicy(rapidCraft));
+    }
+
+    private boolean handleCraftButtonWithSlotPolicy(boolean rapidCraft) {
         return handleCraftButton(MinecraftClient.getInstance(), rapidCraft);
     }
 
@@ -88,6 +94,10 @@ final class QuickCraftMouseCrafting {
     }
 
     void tick(MinecraftClient client) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.CRAFT, () -> tickWithSlotPolicy(client));
+    }
+
+    private void tickWithSlotPolicy(MinecraftClient client) {
         if (!enabled.getAsBoolean()) {
             resetAll();
             trackHotkeyState();

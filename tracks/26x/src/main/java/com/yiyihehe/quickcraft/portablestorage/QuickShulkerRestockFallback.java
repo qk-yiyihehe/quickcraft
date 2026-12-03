@@ -1,5 +1,8 @@
 package com.yiyihehe.quickcraft.portablestorage;
 
+import com.yiyihehe.quickcraft.QuickContainerLock;
+import com.yiyihehe.quickcraft.QuickSlotLockAction;
+
 import com.yiyihehe.quickcraft.QuickClientScreenAccess;
 import com.yiyihehe.quickcraft.compat.QuickShulkerConnection;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
@@ -60,6 +63,10 @@ public final class QuickShulkerRestockFallback {
     }
 
     static void tick(Minecraft client) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.HAND_RESTOCK, () -> tickWithSlotPolicy(client));
+    }
+
+    private static void tickWithSlotPolicy(Minecraft client) {
         LocalPlayer player = client.player;
         if (!enabled() || player == null || client.level == null || player.isCreative() || player.isSpectator()
                 || !player.isAlive() || QuickClientScreenAccess.currentScreen(client) != null) {
@@ -270,6 +277,10 @@ public final class QuickShulkerRestockFallback {
 
     /** 仅在 Tweakeroo 到达满足条件的补货流程且该手物品仍未被改变时调用。 */
     public static void afterTweakeroo(Player player, InteractionHand hand, ItemStack reference, ItemStack before) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.HAND_RESTOCK, () -> afterTweakerooWithSlotPolicy(player, hand, reference, before));
+    }
+
+    private static void afterTweakerooWithSlotPolicy(Player player, InteractionHand hand, ItemStack reference, ItemStack before) {
         Minecraft client = Minecraft.getInstance();
         if (!enabled()
                 || player != client.player

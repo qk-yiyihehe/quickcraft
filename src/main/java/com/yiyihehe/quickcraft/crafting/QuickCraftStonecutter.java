@@ -1,5 +1,7 @@
 package com.yiyihehe.quickcraft.crafting;
 
+import com.yiyihehe.quickcraft.QuickSlotLockAction;
+
 import com.yiyihehe.quickcraft.render.QuickCrossBoxSortStatus;
 
 import com.yiyihehe.quickcraft.QuickContainerLock;
@@ -84,10 +86,18 @@ public class QuickCraftStonecutter implements ClientModInitializer {
     }
 
     public static boolean handleStonecutterCraftButton(boolean rapidCraft) {
+        return QuickContainerLock.callForAction(QuickSlotLockAction.STONECUTTER, () -> handleStonecutterCraftButtonWithSlotPolicy(rapidCraft));
+    }
+
+    private static boolean handleStonecutterCraftButtonWithSlotPolicy(boolean rapidCraft) {
         return INSTANCE != null && INSTANCE.handleCraftButton(MinecraftClient.getInstance(), rapidCraft);
     }
 
     private void onClientTick(MinecraftClient client) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.STONECUTTER, () -> onClientTickWithSlotPolicy(client));
+    }
+
+    private void onClientTickWithSlotPolicy(MinecraftClient client) {
         if (sessionNetwork != null && sessionNetwork != client.getNetworkHandler()) {
             resetAll("连接切换");
         }
@@ -421,6 +431,10 @@ public class QuickCraftStonecutter implements ClientModInitializer {
     }
 
     public static void refreshClientPrediction(StonecutterScreenHandler handler) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.STONECUTTER, () -> refreshClientPredictionWithSlotPolicy(handler));
+    }
+
+    private static void refreshClientPredictionWithSlotPolicy(StonecutterScreenHandler handler) {
         QuickCraftStonecutter active = INSTANCE;
         if (active == null
                 || !active.predicting

@@ -102,6 +102,10 @@ public final class QuickFillContainer implements ClientModInitializer {
     }
 
     void fillContainer(HandledScreen<?> screen) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.FILL_CONTAINER, () -> fillContainerWithSlotPolicy(screen));
+    }
+
+    private void fillContainerWithSlotPolicy(HandledScreen<?> screen) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || client.interactionManager == null) {
             return;

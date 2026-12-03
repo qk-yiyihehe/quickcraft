@@ -76,6 +76,10 @@ public final class QuickMaterialCollector implements ClientModInitializer {
     }
 
     private void onClientTick(Minecraft client) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.COLLECT_MATERIALS, () -> onClientTickWithSlotPolicy(client));
+    }
+
+    private void onClientTickWithSlotPolicy(Minecraft client) {
         if (pendingReturn != null) {
             if (client.level != pendingReturn.world || client.player == null || client.player
                     .getInventory() != pendingReturn.inventory) {

@@ -1,5 +1,7 @@
 package com.yiyihehe.quickcraft.crafting;
 
+import com.yiyihehe.quickcraft.QuickSlotLockAction;
+
 import com.yiyihehe.quickcraft.render.QuickCrossBoxSortStatus;
 
 import com.yiyihehe.quickcraft.QuickCraftKeyBindings;
@@ -114,6 +116,10 @@ public final class QuickCraftWorkbenchShulkerCraft implements ClientModInitializ
     }
 
     public static boolean handleWorkbenchCraftButton(boolean rapidCraft) {
+        return QuickContainerLock.callForAction(QuickSlotLockAction.SHULKER_CRAFT, () -> handleWorkbenchCraftButtonWithSlotPolicy(rapidCraft));
+    }
+
+    private static boolean handleWorkbenchCraftButtonWithSlotPolicy(boolean rapidCraft) {
         if (instance == null || !rapidCraft) {
             return false;
         }
@@ -125,12 +131,20 @@ public final class QuickCraftWorkbenchShulkerCraft implements ClientModInitializ
     }
 
     public static void onServerStatistics(ClientPacketListener source) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.SHULKER_CRAFT, () -> onServerStatisticsWithSlotPolicy(source));
+    }
+
+    private static void onServerStatisticsWithSlotPolicy(ClientPacketListener source) {
         if (instance != null) {
             instance.handleServerStatistics(Minecraft.getInstance(), source);
         }
     }
 
     private void onClientTick(Minecraft client) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.SHULKER_CRAFT, () -> onClientTickWithSlotPolicy(client));
+    }
+
+    private void onClientTickWithSlotPolicy(Minecraft client) {
         clientTicks++;
         if (client.level != recentThrowWorld) {
             recentLocalThrows.clear();
@@ -219,6 +233,10 @@ public final class QuickCraftWorkbenchShulkerCraft implements ClientModInitializ
     }
 
     public static void onServerContainerUpdate(int containerId, int revision, boolean fullInventory) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.SHULKER_CRAFT, () -> onServerContainerUpdateWithSlotPolicy(containerId, revision, fullInventory));
+    }
+
+    private static void onServerContainerUpdateWithSlotPolicy(int containerId, int revision, boolean fullInventory) {
         if (instance != null) {
             instance.handleServerContainerUpdate(containerId, revision, fullInventory);
         }

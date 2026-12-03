@@ -10,6 +10,7 @@ import com.yiyihehe.quickcraft.QuickContainerLock;
 import com.yiyihehe.quickcraft.QuickCrossBoxSort;
 import com.yiyihehe.quickcraft.QuickInventoryShulkerTools;
 import com.yiyihehe.quickcraft.QuickMaterialCollector;
+import com.yiyihehe.quickcraft.QuickSlotLockAction;
 import com.yiyihehe.quickcraft.QuickSlotTransfer;
 import com.yiyihehe.quickcraft.QuickStashShulkerTransfer;
 import com.yiyihehe.quickcraft.compat.QuickShulkerConnection;
@@ -214,6 +215,17 @@ public final class QuickPortableStorageTransfer {
             ItemStack current,
             Slot source
     ) {
+        return QuickContainerLock.callForHandRestock(targetSlot,
+                () -> restockFromInventoryWithPolicy(player, targetSlot, template, current, source));
+    }
+
+    private static boolean restockFromInventoryWithPolicy(
+            LocalPlayer player,
+            int targetSlot,
+            ItemStack template,
+            ItemStack current,
+            Slot source
+    ) {
         var menu = player.inventoryMenu;
         if (active != null || !requests.isEmpty() || otherTransferRunning() || !menu.getCarried().isEmpty()
                 || !validRestockTarget(player, targetSlot, current)) {
@@ -228,6 +240,10 @@ public final class QuickPortableStorageTransfer {
     }
 
     static boolean restock(ItemStack template, int inventorySlot, ItemStack current) {
+        return QuickContainerLock.callForHandRestock(inventorySlot, () -> restockWithPolicy(template, inventorySlot, current));
+    }
+
+    private static boolean restockWithPolicy(ItemStack template, int inventorySlot, ItemStack current) {
         if (QuickShulkerRestockFallback.enabled() && active == null && requests.isEmpty()) {
             var player = Minecraft.getInstance().player;
             Request request = new Request(
@@ -303,7 +319,7 @@ public final class QuickPortableStorageTransfer {
         }
         requests.removeIf(request -> !validRequest(client, request, screen));
         if (active != null) {
-            tickSession(client, screen);
+            runRequestWithSlotPolicy(active.request, () -> tickSession(client, screen));
             if (active != null) {
                 return;
             }
@@ -311,7 +327,26 @@ public final class QuickPortableStorageTransfer {
         if (requests.isEmpty() || owner.containerMenu != owner.inventoryMenu || otherTransferRunning()) {
             return;
         }
-        start(client, requests.removeFirst());
+        Request request = requests.removeFirst();
+        runRequestWithSlotPolicy(request, () -> start(client, request));
+    }
+
+    private static void runRequestWithSlotPolicy(Request request, Runnable task) {
+        if (request.mode == Mode.RESTOCK) {
+            QuickContainerLock.callForHandRestock(request.inventorySlot, () -> {
+                task.run();
+                return null;
+            });
+        } else {
+            QuickContainerLock.runForAction(slotLockAction(request), task);
+        }
+    }
+
+    private static QuickSlotLockAction slotLockAction(Request request) {
+        if (request.mode == Mode.RESTOCK) {
+            return QuickSlotLockAction.HAND_RESTOCK;
+        }
+        return isStore(request.mode) ? QuickSlotLockAction.QUICK_STORE : QuickSlotLockAction.QUICK_TAKE;
     }
 
     private static boolean enabledFor(Request request) {
@@ -513,7 +548,7 @@ public final class QuickPortableStorageTransfer {
                 }
                 return;
             }
-            if (next.source != session.request.source || !isBatchable(next) || (isStore(next.mode) ? selectCarrier(
+            if (next.source != session.request.source || !isBatchable(next) || slotLockAction(next) != slotLockAction(session.request) || (isStore(next.mode) ? selectCarrier(
                     next,
                     owner.inventoryMenu
             ) != session.carrier : findLiveSource(menu, next) == null)) {
@@ -1036,7 +1071,13 @@ public final class QuickPortableStorageTransfer {
     }
 
     private static boolean inaccessibleCarrier(AbstractContainerMenu menu, Slot slot, Source source) {
-        return locked(menu, slot) || source == Source.SHULKER && QuickContainerLock.isInventoryShulkerLocked(
+        if (slot == null || !slot.isActive()) {
+            return true;
+        }
+        if (source != Source.SHULKER) {
+            return locked(menu, slot);
+        }
+        return QuickContainerLock.blocksShulkerAccess(menu, slot) || QuickContainerLock.isInventoryShulkerLocked(
                 slot.getContainerSlot()
         );
     }

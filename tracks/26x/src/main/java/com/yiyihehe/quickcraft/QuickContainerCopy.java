@@ -140,12 +140,27 @@ public final class QuickContainerCopy implements ClientModInitializer {
     }
 
     public static boolean canApplyTemplateSnapshot(AbstractContainerMenu handler, TemplateSnapshot snapshot) {
+        return QuickContainerLock.callForAction(QuickSlotLockAction.COPY_CONTAINER, () -> canApplyTemplateSnapshotWithSlotPolicy(handler, snapshot));
+    }
+
+    private static boolean canApplyTemplateSnapshotWithSlotPolicy(AbstractContainerMenu handler, TemplateSnapshot snapshot) {
         SupportedContainerType type = SupportedContainerType.fromPublicType(snapshot.type());
         return type != null && isSupportedHandlerForType(handler, type) && (type != SupportedContainerType.LARGE_BARREL
                 || snapshot.slotTemplates().size() == 54);
     }
 
     public static void applyTemplateSnapshot(
+            Minecraft client,
+            AbstractContainerMenu handler,
+            TemplateSnapshot snapshot,
+            boolean useQuickShulkerSources,
+            HitResult target,
+            QuickContainerFillStatus.Handle fillStatus
+    ) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.PROJECTION_FILL, () -> applyTemplateSnapshotWithSlotPolicy(client, handler, snapshot, useQuickShulkerSources, target, fillStatus));
+    }
+
+    private static void applyTemplateSnapshotWithSlotPolicy(
             Minecraft client,
             AbstractContainerMenu handler,
             TemplateSnapshot snapshot,
@@ -201,6 +216,10 @@ public final class QuickContainerCopy implements ClientModInitializer {
     }
 
     private void onClientTick(Minecraft client) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.COPY_CONTAINER, () -> onClientTickWithSlotPolicy(client));
+    }
+
+    private void onClientTickWithSlotPolicy(Minecraft client) {
         QuickContainerWarehouseSupply.tick(client);
         processPendingStashRecovery(client);
         if (!QuickCraftConfigs.isQuickContainerCopyEnabled() && !QuickCraftConfigs
@@ -219,7 +238,9 @@ public final class QuickContainerCopy implements ClientModInitializer {
         }
 
         handleContinuousFillHotkey(client);
-        processContinuousTask(client);
+        if (continuousTask != null) {
+            QuickContainerLock.runForAction(continuousTask.template.slotLockAction(), () -> processContinuousTask(client));
+        }
 
         if (continuousTask == null) {
             handleUseAttempt(client);
@@ -385,7 +406,8 @@ public final class QuickContainerCopy implements ClientModInitializer {
                             List.copyOf(snapshot.disabledStates())
                     ),
                     shouldUseQuickShulker(),
-                    SuccessMessage.of("quickcraft.message.container_copy.projection_filled", type.displayName())
+                    SuccessMessage.of("quickcraft.message.container_copy.projection_filled", type.displayName()),
+                    QuickSlotLockAction.PROJECTION_FILL
             );
         }
 
@@ -394,7 +416,8 @@ public final class QuickContainerCopy implements ClientModInitializer {
             return new ContinuousTemplate(
                     copyRecordedTemplate(recordedTemplate),
                     shouldUseQuickShulker(),
-                    SuccessMessage.of("quickcraft.message.container_copy.copied", type.displayName())
+                    SuccessMessage.of("quickcraft.message.container_copy.copied", type.displayName()),
+                    QuickSlotLockAction.COPY_CONTAINER
             );
         }
 
@@ -686,6 +709,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
             return;
         }
 
+        QuickContainerLock.rememberInventoryShulkerMenu(handler, continuousTask.currentSourcePlayerIndex);
         if (continuousTask.openNextSourceBeforeExtract) {
             openNextSourceShulkerOrReopenTarget(client, handler);
             return;
@@ -788,8 +812,9 @@ public final class QuickContainerCopy implements ClientModInitializer {
         ContinuousFillTask task = continuousTask;
         TemporaryContainerStash stash = task.temporaryStash;
         boolean stashPending = false;
-        if (stash != null && !tryRestoreContinuousStash(client, task, stash)) {
-            pendingStashRecovery = new PendingStashRecovery(task.target, task.worldRef, stash);
+        if (stash != null && !QuickContainerLock.callForAction(task.template.slotLockAction(),
+                () -> tryRestoreContinuousStash(client, task, stash))) {
+            pendingStashRecovery = new PendingStashRecovery(task.target, task.worldRef, stash, task.template.slotLockAction());
             stashPending = true;
         }
         Component displayMessage = stashPending ? stashPendingMessage(message, stash) : message;
@@ -887,7 +912,8 @@ public final class QuickContainerCopy implements ClientModInitializer {
         }
 
         pendingStashRecovery = null;
-        if (restoreTemporaryContainerStash(handler, getContainerSlotIds(handler), client, pending.stash())) {} else {
+        if (QuickContainerLock.callForAction(pending.slotLockAction(),
+                () -> restoreTemporaryContainerStash(handler, getContainerSlotIds(handler), client, pending.stash()))) {} else {
             pendingStashRecovery = pending;
             sendStatusMessage(
                     client,
@@ -922,7 +948,8 @@ public final class QuickContainerCopy implements ClientModInitializer {
                 client,
                 handler,
                 pending.target()
-        ) && restoreTemporaryContainerStash(handler, getContainerSlotIds(handler), client, pending.stash())) {
+        ) && QuickContainerLock.callForAction(pending.slotLockAction(),
+                () -> restoreTemporaryContainerStash(handler, getContainerSlotIds(handler), client, pending.stash()))) {
             pendingStashRecovery = null;
             return true;
         }
@@ -3214,7 +3241,8 @@ public final class QuickContainerCopy implements ClientModInitializer {
     private record ContinuousTemplate(
             RecordedContainerTemplate recordedTemplate,
             boolean useQuickShulker,
-            SuccessMessage successMessage
+            SuccessMessage successMessage,
+            QuickSlotLockAction slotLockAction
     ) {
     }
 
@@ -3224,7 +3252,8 @@ public final class QuickContainerCopy implements ClientModInitializer {
     private record PendingStashRecovery(
             TargetInteraction target,
             WeakReference<Level> worldRef,
-            TemporaryContainerStash stash
+            TemporaryContainerStash stash,
+            QuickSlotLockAction slotLockAction
     ) {
     }
 

@@ -41,6 +41,10 @@ public final class QuickStash implements ClientModInitializer {
     }
 
     private void onClientTick(Minecraft client) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.STASH, () -> onClientTickWithSlotPolicy(client));
+    }
+
+    private void onClientTickWithSlotPolicy(Minecraft client) {
         QuickInventoryShulkerTools.onClientTick(client);
         QuickStashShulkerTransfer.onClientTick(client);
         if (QuickStashShulkerTransfer.isRunning()) {
@@ -128,6 +132,10 @@ public final class QuickStash implements ClientModInitializer {
     }
 
     void stashMatchingPlayerItems(AbstractContainerScreen<?> screen) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.STASH, () -> stashMatchingPlayerItemsWithSlotPolicy(screen));
+    }
+
+    private void stashMatchingPlayerItemsWithSlotPolicy(AbstractContainerScreen<?> screen) {
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.gameMode == null) {
             return;
@@ -164,6 +172,10 @@ public final class QuickStash implements ClientModInitializer {
     }
 
     private void retrieveContainerItems(AbstractContainerScreen<?> screen) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.RETRIEVE, () -> retrieveContainerItemsWithSlotPolicy(screen));
+    }
+
+    private void retrieveContainerItemsWithSlotPolicy(AbstractContainerScreen<?> screen) {
         Minecraft client = Minecraft.getInstance();
         if (client.player == null || client.gameMode == null) {
             return;

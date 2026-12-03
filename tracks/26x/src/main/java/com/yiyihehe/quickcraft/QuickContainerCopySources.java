@@ -65,8 +65,13 @@ final class QuickContainerCopySources {
 
         SourceShulker bestSource = null;
         SourceShulkerScore bestScore = null;
-        for (int shulkerSlotId : getPlayerStorageSlotIds(handler)) {
-            Slot shulkerSlot = handler.getSlot(shulkerSlotId);
+        for (Slot shulkerSlot : handler.slots) {
+            if (!isVisibleSlot(shulkerSlot) || !isPlayerStorageSlot(shulkerSlot)
+                    || QuickContainerLock.blocksShulkerAccess(handler, shulkerSlot)
+                    || QuickContainerLock.isInventoryShulkerLocked(shulkerSlot.getContainerSlot())) {
+                continue;
+            }
+            int shulkerSlotId = shulkerSlot.index;
             if (shulkerSlot.getContainerSlot() == excludedPlayerIndex) {
                 continue;
             }
@@ -77,7 +82,7 @@ final class QuickContainerCopySources {
                 continue;
             }
 
-            SourceShulkerScore score = getSourceShulkerScore(shulkerSlot.getItem(), demands);
+            SourceShulkerScore score = getSourceShulkerScore(shulkerSlot.getItem(), demands, shulkerSlot.getContainerSlot());
             if (score.usefulItemCount() <= 0 || bestScore != null && !score.isBetterThan(bestScore)) {
                 continue;
             }
@@ -90,6 +95,12 @@ final class QuickContainerCopySources {
     }
 
     static SourceShulkerScore getSourceShulkerScore(ItemStack shulker, List<MissingDemand> demands) {
+        return getSourceShulkerScore(shulker, demands, -1);
+    }
+
+    private static SourceShulkerScore getSourceShulkerScore(
+            ItemStack shulker, List<MissingDemand> demands, int carrier
+    ) {
         int usefulItemCount = 0;
         int coveredDemandCount = 0;
         long coverageScore = 0;
@@ -97,7 +108,11 @@ final class QuickContainerCopySources {
 
         for (MissingDemand demand : demands) {
             int available = 0;
-            for (ItemStack stack : storedStacks) {
+            for (int i = 0; i < storedStacks.size(); i++) {
+                if (carrier >= 0 && QuickContainerLock.isInventoryShulkerSlotLocked(carrier, i)) {
+                    continue;
+                }
+                ItemStack stack = storedStacks.get(i);
                 if (ItemStack.isSameItemSameComponents(stack, demand.template())) {
                     available += stack.getCount();
                 }

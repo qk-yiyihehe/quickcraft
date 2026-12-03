@@ -1,5 +1,7 @@
 package com.yiyihehe.quickcraft.litematica;
 
+import com.yiyihehe.quickcraft.QuickSlotLockAction;
+
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.QuickContainerLock;
 import com.yiyihehe.quickcraft.compat.QuickShulkerConnection;
@@ -64,6 +66,10 @@ public final class QuickLitematicaShulkerMaterialRestock implements ClientModIni
      * @return true 表示已经接管本次缺料选取，调用方不应继续尝试普通换手。
      */
     public static boolean requestMissingMaterial(ItemStack requiredStack) {
+        return QuickContainerLock.callForAction(QuickSlotLockAction.EASY_PLACE_RESTOCK, () -> requestMissingMaterialWithSlotPolicy(requiredStack));
+    }
+
+    private static boolean requestMissingMaterialWithSlotPolicy(ItemStack requiredStack) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (!canHandleRequest(client, requiredStack)) {
             return false;
@@ -149,6 +155,10 @@ public final class QuickLitematicaShulkerMaterialRestock implements ClientModIni
     }
 
     private static void onClientTick(MinecraftClient client) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.EASY_PLACE_RESTOCK, () -> onClientTickWithSlotPolicy(client));
+    }
+
+    private static void onClientTickWithSlotPolicy(MinecraftClient client) {
         if (!QuickCraftConfigs.isLitematicaShulkerMaterialRestockEnabled() || client.player == null
                 || client.world == null) {
             resetState(client);
@@ -171,6 +181,10 @@ public final class QuickLitematicaShulkerMaterialRestock implements ClientModIni
      * Quick Shulker 打开的是后台 ScreenHandler；容器内容由网络包到达后再执行取放。
      */
     public static void onShulkerContentsReceived(int syncId) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.EASY_PLACE_RESTOCK, () -> onShulkerContentsReceivedWithSlotPolicy(syncId));
+    }
+
+    private static void onShulkerContentsReceivedWithSlotPolicy(int syncId) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (operation != Operation.WAITING_FOR_OPEN || activeAction == null || client.player == null
                 || client.currentScreen != null
@@ -179,6 +193,7 @@ public final class QuickLitematicaShulkerMaterialRestock implements ClientModIni
             return;
         }
 
+        QuickContainerLock.rememberInventoryShulkerMenu(handler, activeAction.shulkerSlot());
         operationTicks = 0;
         switch (activeAction.type()) {
             case EXTRACT -> extractMaterial(client, handler, activeAction);
@@ -578,7 +593,7 @@ public final class QuickLitematicaShulkerMaterialRestock implements ClientModIni
             RetrievedMaterial material,
             int targetHotbarSlot
     ) {
-        activeAction = new ActiveAction(actionType, material, targetHotbarSlot, -1);
+        activeAction = new ActiveAction(actionType, material, targetHotbarSlot, playerInventorySlot, -1);
         operation = Operation.WAITING_FOR_OPEN;
         operationTicks = 0;
         if (!sendOpenQuickShulkerPacket(playerInventorySlot)) {
@@ -594,6 +609,7 @@ public final class QuickLitematicaShulkerMaterialRestock implements ClientModIni
                 activeAction.type(),
                 activeAction.material(),
                 activeAction.targetHotbarSlot(),
+                activeAction.shulkerSlot(),
                 handler.syncId
         );
         operation = Operation.WAITING_FOR_CLOSE;
@@ -640,7 +656,11 @@ public final class QuickLitematicaShulkerMaterialRestock implements ClientModIni
             return false;
         }
 
-        return QuickShulkerConnection.sendOpen(handlerSlotId);
+        if (QuickContainerLock.blocksConfiguredShulkerAccess(slotId) || QuickContainerLock.isInventoryShulkerLocked(slotId)
+                || !QuickShulkerConnection.sendOpen(handlerSlotId)) {
+            return false;
+        }
+        return true;
     }
 
     /**
@@ -659,6 +679,9 @@ public final class QuickLitematicaShulkerMaterialRestock implements ClientModIni
     private static int findShulkerWithMaterial(PlayerInventory inventory, ItemStack template) {
         for (int slot = 0; slot < 36; slot++) {
             ItemStack shulker = inventory.getStack(slot);
+            if (QuickContainerLock.blocksConfiguredShulkerAccess(slot) || QuickContainerLock.isInventoryShulkerLocked(slot)) {
+                continue;
+            }
             if (isShulkerBox(shulker) && shulker.getCount() == 1 && containsMaterial(shulker, template)) {
                 return slot;
             }
@@ -673,6 +696,9 @@ public final class QuickLitematicaShulkerMaterialRestock implements ClientModIni
             }
 
             ItemStack shulker = inventory.getStack(slot);
+            if (QuickContainerLock.blocksConfiguredShulkerAccess(slot) || QuickContainerLock.isInventoryShulkerLocked(slot)) {
+                continue;
+            }
             if (isShulkerBox(shulker) && shulker.getCount() == 1 && hasEmptyContainerSlot(shulker)) {
                 return slot;
             }
@@ -683,13 +709,17 @@ public final class QuickLitematicaShulkerMaterialRestock implements ClientModIni
     private static int findReturnShulker(PlayerInventory inventory, RetrievedMaterial material) {
         if (QuickCraftConfigs.isLitematicaShulkerMaterialOrderlyStorageEnabled()) {
             int trackedSlot = material.source().findIn(inventory);
-            if (trackedSlot != -1 && hasEmptyContainerSlot(inventory.getStack(trackedSlot))) {
+            if (trackedSlot != -1 && !QuickContainerLock.blocksConfiguredShulkerAccess(trackedSlot)
+                    && !QuickContainerLock.isInventoryShulkerLocked(trackedSlot) && hasEmptyContainerSlot(inventory.getStack(trackedSlot))) {
                 return trackedSlot;
             }
 
             for (int slot = 0; slot < 36; slot++) {
                 ItemStack stack = inventory.getStack(slot);
-                if (isShulkerBox(stack) && stack.getCount() == 1 && getStoredStacks(stack).size() < 27 && material
+                if (QuickContainerLock.blocksConfiguredShulkerAccess(slot) || QuickContainerLock.isInventoryShulkerLocked(slot)) {
+                continue;
+            }
+            if (isShulkerBox(stack) && stack.getCount() == 1 && getStoredStacks(stack).size() < 27 && material
                         .source().isSameBox(stack)) {
                     return slot;
                 }
@@ -700,6 +730,9 @@ public final class QuickLitematicaShulkerMaterialRestock implements ClientModIni
 
         for (int slot = 0; slot < 36; slot++) {
             ItemStack stack = inventory.getStack(slot);
+            if (QuickContainerLock.blocksConfiguredShulkerAccess(slot) || QuickContainerLock.isInventoryShulkerLocked(slot)) {
+                continue;
+            }
             if (isShulkerBox(stack) && stack.getCount() == 1 && getStoredStacks(stack).size() < 27) {
                 return slot;
             }
@@ -942,7 +975,7 @@ public final class QuickLitematicaShulkerMaterialRestock implements ClientModIni
     private record PendingRequest(ItemStack template) {
     }
 
-    private record ActiveAction(ActionType type, RetrievedMaterial material, int targetHotbarSlot, int syncId) {
+    private record ActiveAction(ActionType type, RetrievedMaterial material, int targetHotbarSlot, int shulkerSlot, int syncId) {
     }
 
     private record RetrievedMaterial(ItemStack identity, TrackedShulker source) {

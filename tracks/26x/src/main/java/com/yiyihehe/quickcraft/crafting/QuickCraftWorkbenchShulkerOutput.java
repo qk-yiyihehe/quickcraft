@@ -1,5 +1,7 @@
 package com.yiyihehe.quickcraft.crafting;
 
+import com.yiyihehe.quickcraft.QuickContainerLock;
+
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Inventory;
@@ -218,7 +220,7 @@ final class QuickCraftWorkbenchShulkerOutput {
         List<Slot> slots = new ArrayList<>();
         for (Slot slot : handler.slots) {
             if (slot.container instanceof Inventory && slot.getContainerSlot() >= 0 && slot
-                    .getContainerSlot() < Inventory.INVENTORY_SIZE && slot.isActive()) {
+                    .getContainerSlot() < Inventory.INVENTORY_SIZE && slot.isActive() && !QuickContainerLock.hasCustomizedLock(handler, slot)) {
                 slots.add(slot);
             }
         }

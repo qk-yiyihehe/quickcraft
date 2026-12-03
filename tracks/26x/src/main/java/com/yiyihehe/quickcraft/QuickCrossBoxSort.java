@@ -84,6 +84,10 @@ public final class QuickCrossBoxSort implements ClientModInitializer {
     }
 
     public static void start(AbstractContainerScreen<?> screen, boolean playerInventory, boolean onePerBox) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.CROSS_BOX_SORT, () -> startWithSlotPolicy(screen, playerInventory, onePerBox));
+    }
+
+    private static void startWithSlotPolicy(AbstractContainerScreen<?> screen, boolean playerInventory, boolean onePerBox) {
         Minecraft client = Minecraft.getInstance();
         if (!QuickCraftConfigs.isCrossBoxSortEnabled()
                 || isRunning()
@@ -110,6 +114,10 @@ public final class QuickCrossBoxSort implements ClientModInitializer {
     }
 
     public static boolean consumeScreen(Screen screen) {
+        return QuickContainerLock.callForAction(QuickSlotLockAction.CROSS_BOX_SORT, () -> consumeScreenWithSlotPolicy(screen));
+    }
+
+    private static boolean consumeScreenWithSlotPolicy(Screen screen) {
         return isRunning() && (screen instanceof InventoryScreen || QuickCrossBoxSortSessions.INSTANCE.consumeScreen(
                 screen
         ));

@@ -40,4 +40,8 @@ public final class QuickContainerLockAccess {
                 textureHeight
         );
     }
+
+    static void drawPanelSprite(DrawContext context, Identifier sprite, int x, int y, int width, int height) {
+        context.drawGuiTexture(RenderPipelines.GUI_TEXTURED, sprite, x, y, width, height);
+    }
 }

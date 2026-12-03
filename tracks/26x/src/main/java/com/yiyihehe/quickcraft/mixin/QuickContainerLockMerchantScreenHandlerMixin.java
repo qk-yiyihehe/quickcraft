@@ -25,7 +25,7 @@ public abstract class QuickContainerLockMerchantScreenHandlerMixin {
             int paymentSlot,
             ItemCost cost
     ) {
-        if (slot instanceof MerchantResultSlot || QuickContainerLock.isLockedSlot((MerchantMenu) (Object) this, slot)) {
+        if (slot instanceof MerchantResultSlot || QuickContainerLock.blocksTradePayment((MerchantMenu) (Object) this, slot)) {
             return ItemStack.EMPTY;
         }
         ItemStack stack = original.call(slot);

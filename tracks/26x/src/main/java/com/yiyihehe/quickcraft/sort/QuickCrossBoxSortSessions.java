@@ -1,5 +1,8 @@
 package com.yiyihehe.quickcraft.sort;
 
+import com.yiyihehe.quickcraft.QuickContainerLock;
+import com.yiyihehe.quickcraft.QuickSlotLockAction;
+
 import com.yiyihehe.quickcraft.QuickCrossBoxSort;
 import com.yiyihehe.quickcraft.QuickClientScreenAccess;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
@@ -123,6 +126,10 @@ public final class QuickCrossBoxSortSessions {
     }
 
     public boolean consumeScreen(Screen screen) {
+        return QuickContainerLock.callForAction(QuickSlotLockAction.CROSS_BOX_SORT, () -> consumeScreenWithSlotPolicy(screen));
+    }
+
+    private boolean consumeScreenWithSlotPolicy(Screen screen) {
         return active != null && active.consumeExpectedContainerScreen(screen);
     }
 
@@ -155,6 +162,10 @@ public final class QuickCrossBoxSortSessions {
     }
 
     public void tick(Minecraft client) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.CROSS_BOX_SORT, () -> tickWithSlotPolicy(client));
+    }
+
+    private void tickWithSlotPolicy(Minecraft client) {
         QuickCrossBoxSortServerSession.tick(client);
         if (client.player == null || client.getConnection() == null || isRunning() && (client.player != owner
                 || client.level != world)) {

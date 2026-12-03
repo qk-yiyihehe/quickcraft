@@ -89,6 +89,10 @@ public final class QuickTrade implements ClientModInitializer {
     }
 
     void onClientTick(Minecraft client) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.TRADE, () -> onClientTickWithSlotPolicy(client));
+    }
+
+    private void onClientTickWithSlotPolicy(Minecraft client) {
         // 关闭持续交易后不再执行等待中的自动选择/付款/取出；已认领的商人菜单在此关闭并归还付款。
         if (pendingContinuousTrade && !QuickCraftConfigs.isContinuousTradeEnabled()) {
             cancelPendingContinuousTrade(client);
@@ -117,6 +121,10 @@ public final class QuickTrade implements ClientModInitializer {
     }
 
     public static boolean handleMerchantMouseClicked(MerchantScreen screen, double mouseX, double mouseY, int button) {
+        return QuickContainerLock.callForAction(QuickSlotLockAction.TRADE, () -> handleMerchantMouseClickedWithSlotPolicy(screen, mouseX, mouseY, button));
+    }
+
+    private static boolean handleMerchantMouseClickedWithSlotPolicy(MerchantScreen screen, double mouseX, double mouseY, int button) {
         bindCurrentMerchant(screen);
         prepareTradeOrder(screen);
 
@@ -140,6 +148,10 @@ public final class QuickTrade implements ClientModInitializer {
     }
 
     public static void prepareTradeOrder(MerchantScreen screen) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.TRADE, () -> prepareTradeOrderWithSlotPolicy(screen));
+    }
+
+    private static void prepareTradeOrderWithSlotPolicy(MerchantScreen screen) {
         bindCurrentMerchant(screen);
         MerchantOffers offers = screen.getMenu().getOffers();
         if (offers == null || offers.isEmpty()) {
@@ -687,6 +699,10 @@ public final class QuickTrade implements ClientModInitializer {
     }
 
     public static void syncRecipeIndex(MerchantScreen screen) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.TRADE, () -> syncRecipeIndexWithSlotPolicy(screen));
+    }
+
+    private static void syncRecipeIndexWithSlotPolicy(MerchantScreen screen) {
         bindCurrentMerchant(screen);
         prepareTradeOrder(screen);
 

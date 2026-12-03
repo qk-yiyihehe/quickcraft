@@ -37,6 +37,10 @@ public final class QuickShulkerStash {
     }
 
     private static void stash(AbstractContainerScreen<?> screen, boolean playerInventory) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.SHULKER_STASH, () -> stashWithSlotPolicy(screen, playerInventory));
+    }
+
+    private static void stashWithSlotPolicy(AbstractContainerScreen<?> screen, boolean playerInventory) {
         Minecraft client = Minecraft.getInstance();
         if (!QuickCraftConfigs.isQuickStashButtonVisible()
                 || client.player == null

@@ -76,6 +76,10 @@ public class QuickSort implements ClientModInitializer {
     }
 
     private void onClientTick(MinecraftClient client) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.SORT, () -> onClientTickWithSlotPolicy(client));
+    }
+
+    private void onClientTickWithSlotPolicy(MinecraftClient client) {
         boolean quickSortDown = QuickCraftKeyBindings.isHotkeyDown(QuickCraftConfigs.getQuickSortHotkey());
         if (quickSortDown && !lastQuickSortDown && !QuickCrossBoxSort.isRunning() && !QuickCraftKeyBindings
                 .isHotkeyDown(QuickCraftConfigs.getCrossBoxSortHotkey())) {
@@ -138,6 +142,10 @@ public class QuickSort implements ClientModInitializer {
     }
 
     private static void sortInventory(HandledScreen<?> gui, SortTarget target) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.SORT, () -> sortInventoryWithSlotPolicy(gui, target));
+    }
+
+    private static void sortInventoryWithSlotPolicy(HandledScreen<?> gui, SortTarget target) {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || client.interactionManager == null) {
             return;

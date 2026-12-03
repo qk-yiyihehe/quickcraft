@@ -3,6 +3,7 @@ package com.yiyihehe.quickcraft.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.yiyihehe.quickcraft.QuickContainerLock;
+import com.yiyihehe.quickcraft.QuickSlotLockAction;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.ingame.CreativeInventoryScreen;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
@@ -49,7 +50,7 @@ public abstract class QuickContainerLockCreativeScreenMixin {
             int slotId,
             Operation<Void> original
     ) {
-        if (!QuickContainerLock.isLockedSlot(MinecraftClient.getInstance().player.playerScreenHandler, slotId)) {
+        if (!QuickContainerLock.blocksFeatureSlot(MinecraftClient.getInstance().player.playerScreenHandler, slotId, QuickSlotLockAction.CREATIVE_CLEAR)) {
             original.call(gameMode, stack, slotId);
         }
     }

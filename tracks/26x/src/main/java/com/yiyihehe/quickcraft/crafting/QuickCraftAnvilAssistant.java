@@ -1,5 +1,7 @@
 package com.yiyihehe.quickcraft.crafting;
 
+import com.yiyihehe.quickcraft.QuickSlotLockAction;
+
 import com.yiyihehe.quickcraft.render.QuickCrossBoxSortStatus;
 
 import com.yiyihehe.quickcraft.QuickContainerLock;
@@ -87,6 +89,10 @@ public final class QuickCraftAnvilAssistant {
     }
 
     public static void action(boolean hotkey) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.ANVIL, () -> actionWithSlotPolicy(hotkey));
+    }
+
+    private static void actionWithSlotPolicy(boolean hotkey) {
         Minecraft client = Minecraft.getInstance();
         if (!valid(client)) {
             return;
@@ -152,6 +158,10 @@ public final class QuickCraftAnvilAssistant {
     }
 
     private static void tick(Minecraft client) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.ANVIL, () -> tickWithSlotPolicy(client));
+    }
+
+    private static void tickWithSlotPolicy(Minecraft client) {
         if (!valid(client)) {
             if (handler != null || ownsAnvil() || actionButton.get() != null) {
                 reset();
@@ -413,6 +423,10 @@ public final class QuickCraftAnvilAssistant {
     }
 
     public static void onStatistics(ClientPacketListener source) {
+        QuickContainerLock.runForAction(QuickSlotLockAction.ANVIL, () -> onStatisticsWithSlotPolicy(source));
+    }
+
+    private static void onStatisticsWithSlotPolicy(ClientPacketListener source) {
         if (!waiting || source != connection) {
             return;
         }

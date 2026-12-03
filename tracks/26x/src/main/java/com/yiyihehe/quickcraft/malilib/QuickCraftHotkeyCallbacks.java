@@ -74,6 +74,9 @@ public final class QuickCraftHotkeyCallbacks {
         QuickCraftConfigs.Hotkeys.SLOT_QUICK_TRANSFER.getKeybind().setCallback(
                 QuickCraftHotkeyCallbacks::handleSlotQuickTransfer
         );
+        QuickCraftConfigs.Hotkeys.EDIT_SLOT_LOCK.getKeybind().setCallback(
+                QuickCraftHotkeyCallbacks::handleEditSlotLock
+        );
         QuickCraftConfigs.Hotkeys.SLOT_LOCK.getKeybind().setCallback(QuickCraftHotkeyCallbacks::handleSlotLock);
         QuickCraftConfigs.Hotkeys.COPY_CONTAINER_TEMPLATE.getKeybind().setCallback(
                 QuickCraftHotkeyCallbacks::handleCopyContainerTemplate
@@ -150,6 +153,15 @@ public final class QuickCraftHotkeyCallbacks {
     private static boolean handleSlotQuickTransfer(KeyAction action, IKeybind keybind) {
         return action == KeyAction.PRESS && !QuickDraggableButton.isEditGestureOverCurrentButton() && QuickTransfer
                 .handleSlotQuickTransferHotkey(keybind);
+    }
+
+    private static boolean handleEditSlotLock(KeyAction action, IKeybind keybind) {
+        if (action != KeyAction.PRESS || keybind.getKeys().isEmpty()) {
+            return false;
+        }
+        // 单鼠标键只接受锁标记，避免接管槽位里原有的取放操作。
+        boolean badgeOnly = keybind.getKeys().size() == 1 && keybind.getStringValue().startsWith("BUTTON_");
+        return QuickContainerLock.handleSlotLockEditorHotkey(Minecraft.getInstance(), badgeOnly);
     }
 
     private static boolean handleSlotLock(KeyAction action, IKeybind keybind) {

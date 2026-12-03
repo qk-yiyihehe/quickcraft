@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.crafting;
 
+import com.yiyihehe.quickcraft.QuickContainerLock;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
@@ -499,7 +500,8 @@ public final class QuickCraftWorkbenchShulker {
             if (scannedShulkers > MAX_SOURCE_SHULKERS) {
                 break;
             }
-            if (excludedPlayerIndices.contains(slot.getIndex())) {
+            if (excludedPlayerIndices.contains(slot.getIndex()) || QuickContainerLock.hasCustomizedLock(handler, slot)
+                    || QuickContainerLock.hasProtectedShulkerSlots(slot.getIndex())) {
                 continue;
             }
             QuickCraftWorkbenchShulkerContents.Contents contents = QuickCraftWorkbenchShulkerContents.get(

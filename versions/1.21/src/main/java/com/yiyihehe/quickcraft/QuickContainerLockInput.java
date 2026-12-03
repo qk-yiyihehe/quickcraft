@@ -11,12 +11,18 @@ public final class QuickContainerLockInput implements IMouseInputHandler {
         if (button == 0) {
             QuickLitematicaSelectionDrag.stop();
         }
+        if (QuickContainerLock.hasSlotLockPanel(MinecraftClient.getInstance().currentScreen)) {
+            return true;
+        }
         return QuickInventoryShulkerTools.handleMouseClick(mouseX, mouseY, button, pressed);
     }
 
     @Override
     public void onMouseMove(int mouseX, int mouseY) {
         MinecraftClient client = MinecraftClient.getInstance();
+        if (QuickContainerLock.handleSlotLockEditorMove(client, mouseY)) {
+            return;
+        }
         QuickContainerLock.handleSlotLockDrag(client, mouseX, mouseY);
         QuickLitematicaSelectionDrag.move(client.currentScreen, mouseX, mouseY);
     }
