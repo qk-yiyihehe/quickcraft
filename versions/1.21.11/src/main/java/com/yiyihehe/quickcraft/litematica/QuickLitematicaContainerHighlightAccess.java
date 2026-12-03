@@ -3,6 +3,7 @@ package com.yiyihehe.quickcraft.litematica;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import fi.dy.masa.litematica.config.Configs;
 import fi.dy.masa.litematica.schematic.LitematicaSchematic;
+import fi.dy.masa.malilib.config.IConfigDouble;
 import fi.dy.masa.malilib.render.MaLiLibPipelines;
 import fi.dy.masa.malilib.render.RenderContext;
 import fi.dy.masa.malilib.render.RenderUtils;
@@ -55,7 +56,7 @@ class QuickLitematicaContainerHighlightAccess {
             int maxDistance
     ) {
         Color4f selectedColor = QuickCraftConfigs.ProjectionTools.PROJECTION_CONTAINER_HIGHLIGHT_COLOR.getColor();
-        float verifierAlpha = (float) Configs.InfoOverlays.VERIFIER_ERROR_HILIGHT_ALPHA.getDoubleValue();
+        float verifierAlpha = (float) VerifierHighlight.ALPHA.getDoubleValue();
         Color4f color = new Color4f(
                 selectedColor.r,
                 selectedColor.g,
@@ -90,5 +91,14 @@ class QuickLitematicaContainerHighlightAccess {
         } catch (Exception e) {
             throw new IllegalStateException("Failed to render projected containers", e);
         }
+    }
+
+    private static final class VerifierHighlight {
+        // Litematica 0.26.17 修正了字段名，存档配置键仍保留旧拼写。首次绘制时查找，之后读取实时值。
+        private static final IConfigDouble ALPHA = Configs.InfoOverlays.OPTIONS.stream()
+                .filter(option -> option.getName().equals("verifierErrorHilightAlpha") && option instanceof IConfigDouble)
+                .map(IConfigDouble.class::cast)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("Missing Litematica verifierErrorHilightAlpha option"));
     }
 }

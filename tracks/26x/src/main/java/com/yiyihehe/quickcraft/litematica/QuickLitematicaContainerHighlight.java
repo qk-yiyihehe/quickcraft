@@ -9,6 +9,7 @@ import fi.dy.masa.litematica.schematic.placement.SchematicPlacement;
 import fi.dy.masa.litematica.schematic.placement.SubRegionPlacement;
 import fi.dy.masa.litematica.util.PositionUtils;
 import fi.dy.masa.litematica.world.SchematicWorldHandler;
+import fi.dy.masa.malilib.config.IConfigDouble;
 import fi.dy.masa.malilib.util.data.Color4f;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
@@ -204,7 +205,7 @@ public final class QuickLitematicaContainerHighlight {
         Vec3 cameraPos = context.levelState().cameraRenderState.pos;
         int maxDistance = (client.options.renderDistance().get() + 2) * 16;
         Color4f selectedColor = QuickCraftConfigs.ProjectionTools.PROJECTION_CONTAINER_HIGHLIGHT_COLOR.getColor();
-        float verifierAlpha = (float) Configs.InfoOverlays.VERIFIER_ERROR_HILIGHT_ALPHA.getDoubleValue();
+        float verifierAlpha = (float) VerifierHighlight.ALPHA.getDoubleValue();
         QuickLitematicaContainerHighlightAccess.renderHighlights(
                 client,
                 positions,
@@ -213,6 +214,15 @@ public final class QuickLitematicaContainerHighlight {
                 selectedColor,
                 verifierAlpha
         );
+    }
+
+    private static final class VerifierHighlight {
+        // Litematica 0.29.2 修正了字段名，存档配置键仍保留旧拼写。首次绘制时查找配置项，之后读取实时值。
+        private static final IConfigDouble ALPHA = Configs.InfoOverlays.OPTIONS.stream()
+                .filter(option -> option.getName().equals("verifierErrorHilightAlpha") && option instanceof IConfigDouble)
+                .map(IConfigDouble.class::cast)
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("Missing Litematica verifierErrorHilightAlpha option"));
     }
 
     record ProjectedContainer(BlockPos pos, Block block) {
