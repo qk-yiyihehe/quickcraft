@@ -36,6 +36,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import static com.yiyihehe.quickcraft.config.QuickCraftMouseKeyNames.MOUSE_LEFT;
+import static com.yiyihehe.quickcraft.config.QuickCraftMouseKeyNames.MOUSE_MIDDLE;
+import static com.yiyihehe.quickcraft.config.QuickCraftMouseKeyNames.MOUSE_RIGHT;
+
 /**
  * QuickCraft 的 malilib 配置定义与持久化。
  * 这里仅承载配置数据，不放业务逻辑。
@@ -1077,34 +1081,37 @@ public final class QuickCraftConfigs implements IConfigHandler {
         ).apply(HOTKEY_TRANSLATION_PREFIX);
         public static final ConfigHotkey QUICK_TRANSFER = new ConfigHotkey(
                 "quickTransferHotkey",
-                "LEFT_ALT,BUTTON_1",
+                "LEFT_ALT," + MOUSE_LEFT,
                 GUI_PRESS
         ).apply(HOTKEY_TRANSLATION_PREFIX);
         public static final ConfigHotkey QUICK_TRANSFER_RETAIN_ONE = new ConfigHotkey(
                 "quickTransferRetainOneHotkey",
-                "LEFT_SHIFT,BUTTON_2",
+                "LEFT_SHIFT," + MOUSE_RIGHT,
                 GUI_PRESS
         ).apply(HOTKEY_TRANSLATION_PREFIX);
         public static final ConfigHotkey SLOT_QUICK_TRANSFER = new ConfigHotkey(
                 "slotQuickTransferHotkey",
-                "LEFT_SHIFT,BUTTON_1",
+                "LEFT_SHIFT," + MOUSE_LEFT,
                 GUI_PRESS
         ).apply(HOTKEY_TRANSLATION_PREFIX);
         public static final ConfigHotkey EDIT_SLOT_LOCK = new ConfigHotkey(
                 "editSlotLock",
-                "BUTTON_2",
+                MOUSE_RIGHT,
                 KeybindSettings.create(KeybindSettings.Context.GUI, KeyAction.PRESS, false, false, false, true)
         ).apply(HOTKEY_TRANSLATION_PREFIX);
-        public static final ConfigHotkey SLOT_LOCK = new ConfigHotkey("slotLockHotkey", "LEFT_ALT,BUTTON_2", GUI_PRESS)
-                .apply(HOTKEY_TRANSLATION_PREFIX);
+        public static final ConfigHotkey SLOT_LOCK = new ConfigHotkey(
+                "slotLockHotkey",
+                "LEFT_ALT," + MOUSE_RIGHT,
+                GUI_PRESS
+        ).apply(HOTKEY_TRANSLATION_PREFIX);
         public static final ConfigHotkey COPY_CONTAINER_TEMPLATE = new ConfigHotkey(
                 "copyContainerTemplateHotkey",
-                "BUTTON_3",
+                MOUSE_MIDDLE,
                 INGAME_PRESS
         ).apply(HOTKEY_TRANSLATION_PREFIX);
         public static final ConfigHotkey CONTINUOUS_CONTAINER_FILL = new ConfigHotkey(
                 "continuousContainerFillHotkey",
-                "BUTTON_2",
+                MOUSE_RIGHT,
                 ANY_PRESS
         ).apply(HOTKEY_TRANSLATION_PREFIX);
         public static final ConfigHotkey TOGGLE_CONTAINER_TOOL_MODE = new ConfigHotkey(

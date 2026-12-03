@@ -3,6 +3,7 @@ package com.yiyihehe.quickcraft;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.yiyihehe.quickcraft.compat.QuickLargeBarrel;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.crafting.QuickCraftRecipeLockAccess;
@@ -292,7 +293,7 @@ public final class QuickContainerLock implements ClientModInitializer {
             if (!EDITOR_PRESSED_BUTTONS.remove(button)) {
                 return false;
             }
-            if (button == 0 && slotLockPanel != null) {
+            if (button == InputConstants.MOUSE_BUTTON_LEFT && slotLockPanel != null) {
                 slotLockPanel.endScrollDrag();
             }
             return true;
@@ -308,7 +309,7 @@ public final class QuickContainerLock implements ClientModInitializer {
                 return false;
             }
             EDITOR_PRESSED_BUTTONS.add(button);
-            if (button == 0) {
+            if (button == InputConstants.MOUSE_BUTTON_LEFT) {
                 slotLockPanel.click(x, y);
             }
             return true;

@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.malilib;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.yiyihehe.quickcraft.QuickCraftKeyBindings;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.mixin.MalilibGuiListAccessor;
@@ -108,11 +109,11 @@ public final class QuickCraftMovableButton extends ButtonGeneric {
                 boolean controlDown,
                 Predicate<QuickCraftMovableButton> press
         ) {
-            if (mouseButton != 0 && mouseButton != 1) {
+            if (mouseButton != InputConstants.MOUSE_BUTTON_LEFT && mouseButton != InputConstants.MOUSE_BUTTON_RIGHT) {
                 return false;
             }
             boolean editing = QuickCraftConfigs.isActionButtonDraggingEnabled() && QuickCraftKeyBindings.isShiftDown();
-            if (!editing && (mouseButton != 0 || controlDown)) {
+            if (!editing && (mouseButton != InputConstants.MOUSE_BUTTON_LEFT || controlDown)) {
                 return false;
             }
             var buttons = this.buttons();
@@ -132,7 +133,7 @@ public final class QuickCraftMovableButton extends ButtonGeneric {
                     continue;
                 }
                 this.cancel();
-                if (mouseButton == 0) {
+                if (mouseButton == InputConstants.MOUSE_BUTTON_LEFT) {
                     this.dragging = button;
                     this.grabX = x - button.getX();
                     this.grabY = y - button.getY();
@@ -164,12 +165,12 @@ public final class QuickCraftMovableButton extends ButtonGeneric {
         }
 
         boolean release(double x, double y, int mouseButton) {
-            if (mouseButton == 1 && this.consumeRightRelease) {
+            if (mouseButton == InputConstants.MOUSE_BUTTON_RIGHT && this.consumeRightRelease) {
                 this.consumeRightRelease = false;
                 return true;
             }
             var button = this.dragging;
-            if (mouseButton != 0 || button == null) {
+            if (mouseButton != InputConstants.MOUSE_BUTTON_LEFT || button == null) {
                 return false;
             }
             this.dragging = null;
