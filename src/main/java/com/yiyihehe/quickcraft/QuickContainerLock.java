@@ -277,9 +277,9 @@ public final class QuickContainerLock implements ClientModInitializer {
                 () -> isLockedSlot(handler, slot));
     }
 
-    public static boolean handleSlotLockEditorHotkey(MinecraftClient client, boolean badgeOnly) {
+    public static boolean handleSlotLockEditorHotkey(MinecraftClient client) {
         return client.currentScreen instanceof HandledScreen<?> screen
-                && openSlotLockPanel(screen, getMouseX(client), getMouseY(client), badgeOnly);
+                && openSlotLockPanel(screen, getMouseX(client), getMouseY(client));
     }
 
     public static boolean handleSlotLockEditorButton(MinecraftClient client, int button, boolean pressed) {
@@ -315,20 +315,21 @@ public final class QuickContainerLock implements ClientModInitializer {
         return hasSlotLockPanel(client.currentScreen) && slotLockPanel.dragScroll(y);
     }
 
-    private static boolean openSlotLockPanel(HandledScreen<?> screen, double mouseX, double mouseY, boolean badgeOnly) {
-        if (hasSlotLockPanel(screen)) {
-            return true;
+    private static boolean openSlotLockPanel(HandledScreen<?> screen, double mouseX, double mouseY) {
+        if (!shouldShowSlotLocks(screen)) {
+            return false;
         }
         bindCurrentScreen(screen);
         ScreenHandler handler = screen.getScreenHandler();
         int left = getGuiLeft(screen);
         int top = getGuiTop(screen);
         for (Slot slot : handler.slots) {
-            if (!isLockableSlot(screen, slot) || (badgeOnly
-                    ? !shouldShowSlotLocks(screen) || !isLockedSlot(handler, slot)
-                            || !isMouseOverSlotLock(slot, left, top, mouseX, mouseY)
-                    : !isMouseOverSlot(slot, left, top, mouseX, mouseY))) {
+            if (!isLockableSlot(screen, slot) || !isLockedSlot(handler, slot)
+                    || !isMouseOverSlotLock(slot, left, top, mouseX, mouseY)) {
                 continue;
+            }
+            if (hasSlotLockPanel(screen)) {
+                return true;
             }
             Slot effective = unwrapCreativeSlot(slot);
             boolean playerSlot = isPlayerStorageSlot(effective);

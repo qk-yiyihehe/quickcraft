@@ -940,5 +940,5 @@
   "quickcraft.slot_lock.contents.easy_place_restock": "Box · Easy Place",
   "quickcraft.config.hotkeys.name.editSlotLock": "Open Slot Permissions",
   "quickcraft.config.hotkeys.prettyName.editSlotLock": "Open Slot Permissions",
-  "quickcraft.config.hotkeys.comment.editSlotLock": "§eDefault: §rRight-click a lock icon to open the panel.\n§7Use: §rA single mouse button works on lock icons. A keyboard key or combination works on any lockable slot.\n§7Disable: §rClear the binding to disable the shortcut."
+  "quickcraft.config.hotkeys.comment.editSlotLock": "§eUse: §rPoint at a lock icon and press the binding.\n§7Default: §rRight mouse button. Clear the binding to disable."
 }

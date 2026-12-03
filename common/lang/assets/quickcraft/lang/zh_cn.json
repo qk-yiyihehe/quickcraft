@@ -940,5 +940,5 @@
   "quickcraft.slot_lock.contents.easy_place_restock": "盒内 · 轻松放置",
   "quickcraft.config.hotkeys.name.editSlotLock": "打开槽位权限",
   "quickcraft.config.hotkeys.prettyName.editSlotLock": "打开槽位权限",
-  "quickcraft.config.hotkeys.comment.editSlotLock": "§e默认：§r右键锁标记打开权限面板。\n§7说明：§r单独的鼠标按键只响应锁标记，键盘按键或组合键可对任意可锁槽位使用。\n§7禁用：§r设为「无」后无法通过按键打开。"
+  "quickcraft.config.hotkeys.comment.editSlotLock": "§e操作：§r鼠标指向锁标记后按下绑定，默认是右键。\n§7禁用：§r将快捷键设为「无」。"
 }

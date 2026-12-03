@@ -159,9 +159,7 @@ public final class QuickCraftHotkeyCallbacks {
         if (action != KeyAction.PRESS || keybind.getKeys().isEmpty()) {
             return false;
         }
-        // 单鼠标键只接受锁标记，避免接管槽位里原有的取放操作。
-        boolean badgeOnly = keybind.getKeys().size() == 1 && keybind.getStringValue().startsWith("BUTTON_");
-        return QuickContainerLock.handleSlotLockEditorHotkey(Minecraft.getInstance(), badgeOnly);
+        return QuickContainerLock.handleSlotLockEditorHotkey(Minecraft.getInstance());
     }
 
     private static boolean handleSlotLock(KeyAction action, IKeybind keybind) {

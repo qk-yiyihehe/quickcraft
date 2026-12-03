@@ -1083,7 +1083,7 @@ public final class QuickCraftConfigs implements IConfigHandler {
         ).apply(HOTKEY_TRANSLATION_PREFIX);
         public static final ConfigHotkey EDIT_SLOT_LOCK = new ConfigHotkey(
                 "editSlotLock",
-                "BUTTON_1",
+                "BUTTON_2",
                 KeybindSettings.create(KeybindSettings.Context.GUI, KeyAction.PRESS, false, false, false, true)
         ).apply(HOTKEY_TRANSLATION_PREFIX);
         public static final ConfigHotkey SLOT_LOCK = new ConfigHotkey("slotLockHotkey", "LEFT_ALT,BUTTON_2", GUI_PRESS)
