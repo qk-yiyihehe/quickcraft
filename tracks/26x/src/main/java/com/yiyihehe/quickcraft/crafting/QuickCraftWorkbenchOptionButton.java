@@ -8,14 +8,55 @@ import net.minecraft.resources.Identifier;
 
 import java.util.function.BooleanSupplier;
 
-/** 工作台模式与产物装盒共用的图标切换按钮。 */
+/** 工作台和切石机共用的盒喷模式与产物去向按钮。 */
 public final class QuickCraftWorkbenchOptionButton extends QuickCompactIconButton {
     private final Identifier offIcon;
     private final Identifier onIcon;
     private final BooleanSupplier iconState;
     private final BooleanSupplier selectedState;
 
-    public QuickCraftWorkbenchOptionButton(
+    public static QuickCraftWorkbenchOptionButton mode(
+            int x,
+            int y,
+            OnPress onPress,
+            PositionKey positionKey,
+            BooleanSupplier shulkerMode
+    ) {
+        return new QuickCraftWorkbenchOptionButton(
+                x,
+                y,
+                Component.translatable("quickcraft.button.workbench_mode.normal.tooltip"),
+                onPress,
+                positionKey,
+                Identifier.fromNamespaceAndPath("quickcraft", "textures/gui/workbench_normal_mode.png"),
+                Identifier.fromNamespaceAndPath("quickcraft", "textures/gui/workbench_shulker_mode.png"),
+                shulkerMode,
+                shulkerMode
+        );
+    }
+
+    public static QuickCraftWorkbenchOptionButton output(
+            int x,
+            int y,
+            OnPress onPress,
+            PositionKey positionKey,
+            BooleanSupplier shulkerMode,
+            BooleanSupplier packOutput
+    ) {
+        return new QuickCraftWorkbenchOptionButton(
+                x,
+                y,
+                Component.translatable("quickcraft.button.workbench_output.disabled.tooltip"),
+                onPress,
+                positionKey,
+                Identifier.fromNamespaceAndPath("quickcraft", "textures/gui/workbench_output_drop.png"),
+                Identifier.fromNamespaceAndPath("quickcraft", "textures/gui/workbench_output_shulker.png"),
+                packOutput,
+                () -> shulkerMode.getAsBoolean() && packOutput.getAsBoolean()
+        );
+    }
+
+    private QuickCraftWorkbenchOptionButton(
             int x,
             int y,
             Component label,

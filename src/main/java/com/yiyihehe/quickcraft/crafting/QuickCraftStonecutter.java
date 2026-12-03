@@ -6,7 +6,9 @@ import com.yiyihehe.quickcraft.render.QuickCrossBoxSortStatus;
 
 import com.yiyihehe.quickcraft.QuickContainerLock;
 import com.yiyihehe.quickcraft.QuickCraftKeyBindings;
+import com.yiyihehe.quickcraft.compat.QuickShulkerConnection;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
+import com.yiyihehe.quickcraft.config.QuickCraftConfigs.WorkbenchShulkerPipelineMode;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.MinecraftClient;
@@ -21,17 +23,20 @@ import net.minecraft.screen.StonecutterScreenHandler;
 import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.text.Text;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
+import net.minecraft.network.packet.c2s.play.ClientStatusC2SPacket;
+import net.minecraft.stat.Stats;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import static com.yiyihehe.quickcraft.crafting.QuickCraftMouseCraftAckRules.*;
 
 /**
- * 切石机按本地预测连续补料和取产物，不额外处理服务端库存回包。
+ * 切石机普通喷射使用本地预测，盒喷按服务端回包推进。
  */
 public class QuickCraftStonecutter implements ClientModInitializer {
     private static QuickCraftStonecutter INSTANCE;
@@ -56,6 +61,12 @@ public class QuickCraftStonecutter implements ClientModInitializer {
     private ItemStack lockedResultTemplate = ItemStack.EMPTY;
     private StonecutterScreenHandler sessionHandler;
     private ClientPlayNetworkHandler sessionNetwork;
+    private boolean shulkerSession;
+    private boolean packShulkerOutput;
+    private WorkbenchShulkerPipelineMode shulkerMode;
+    private boolean stopShulkerAfterAck;
+    // 离开界面后仍要收掉未返回的统计回包，避免它被下一次盒喷当成确认。
+    private ShulkerAck shulkerAck;
     private boolean outputSprayMode;
     private boolean sprayInventoryCleared;
     private boolean noIngredientRescueAttempted;
@@ -79,6 +90,18 @@ public class QuickCraftStonecutter implements ClientModInitializer {
     private long sessionId;
     private long batchId;
 
+    private record ShulkerAck(
+            ClientPlayNetworkHandler network,
+            long sessionId,
+            long sentAtNanos,
+            List<ItemStack> expectedSlots,
+            List<Integer> relevantSlots,
+            long minimumCraftedStat,
+            Text stopMessage
+    ) {}
+
+    private record ShulkerOutput(int consumed, Text failure) {}
+
     @Override
     public void onInitializeClient() {
         INSTANCE = this;
@@ -98,6 +121,7 @@ public class QuickCraftStonecutter implements ClientModInitializer {
     }
 
     private void onClientTickWithSlotPolicy(MinecraftClient client) {
+        expireShulkerAck(client);
         if (sessionNetwork != null && sessionNetwork != client.getNetworkHandler()) {
             resetAll("连接切换");
         }
@@ -111,6 +135,38 @@ public class QuickCraftStonecutter implements ClientModInitializer {
         }
         handleHotkeys(client, handler);
         pump(client);
+    }
+
+    public static boolean canToggleShulkerOptions() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        return INSTANCE != null && !INSTANCE.rapidCraftingActive && !INSTANCE.singleCraftPending
+                && (INSTANCE.shulkerAck == null || INSTANCE.shulkerAck.network() != client.getNetworkHandler());
+    }
+
+    public static void toggleShulkerMode() {
+        if (!canToggleShulkerOptions() || !QuickCraftConfigs.isStonecutterQuickCraftEnabled()) {
+            return;
+        }
+        var option = QuickCraftConfigs.Crafting.ENABLE_STONECUTTER_QUICK_SHULKER;
+        option.toggleBooleanValue();
+        if (option.getBooleanValue() && (!QuickCraftConfigs.isStonecutterShulkerCraftAvailable()
+                || !QuickShulkerConnection.canOpen())) {
+            option.setBooleanValue(false);
+            INSTANCE.sendStatusMessage(
+                    MinecraftClient.getInstance(),
+                    Text.translatable("quickcraft.message.crafting.shulker_unavailable")
+            );
+            return;
+        }
+        QuickCraftConfigs.saveToFile();
+    }
+
+    public static void toggleShulkerOutput() {
+        if (canToggleShulkerOptions() && QuickCraftConfigs.isStonecutterQuickCraftEnabled()
+                && QuickCraftConfigs.isStonecutterShulkerCraftAvailable()) {
+            QuickCraftConfigs.Crafting.ENABLE_STONECUTTER_QUICK_SHULKER_OUTPUT.toggleBooleanValue();
+            QuickCraftConfigs.saveToFile();
+        }
     }
 
     private boolean handleCraftButton(MinecraftClient client, boolean rapidCraft) {
@@ -159,6 +215,15 @@ public class QuickCraftStonecutter implements ClientModInitializer {
         if (sessionHandler != handler || sessionNetwork != client.getNetworkHandler()) {
             clearLockedSelection();
         }
+        boolean useShulker = rapid && QuickCraftConfigs.isStonecutterShulkerCraftConfigured();
+        if (useShulker && (!QuickCraftConfigs.isStonecutterShulkerCraftAvailable()
+                || !QuickShulkerConnection.canOpen())) {
+            sendStatusMessage(client, Text.translatable("quickcraft.message.crafting.shulker_unavailable"));
+            return false;
+        }
+        if (shulkerAck != null && shulkerAck.network() == client.getNetworkHandler()) {
+            return false;
+        }
         if (!lockCurrentSelection(client, handler)) {
             if (QuickCraftConfigs.isMouseCraftAckDebugEnabled()) {
                 LOGGER.info("切石机拒绝启动：未选配方，syncId={}", handler.syncId);
@@ -169,6 +234,10 @@ public class QuickCraftStonecutter implements ClientModInitializer {
         sessionHandler = handler;
         sessionNetwork = client.getNetworkHandler();
         rapidCraftingActive = rapid;
+        shulkerSession = useShulker;
+        packShulkerOutput = useShulker && QuickCraftConfigs.isStonecutterOutputToShulkerEnabled();
+        shulkerMode = QuickCraftConfigs.getStonecutterShulkerPipelineMode();
+        stopShulkerAfterAck = false;
         rapidCraftStartedByButton = fromButton;
         singleCraftPending = !rapid;
         outputSprayMode = unlockedEmptySlots(handler) == 0;
@@ -182,7 +251,6 @@ public class QuickCraftStonecutter implements ClientModInitializer {
         batchSourceSlot = -1;
         batchSourceCount = 0;
         batchInput = ItemStack.EMPTY;
-        predictionRecipeIndex = handler.getSelectedRecipe();
         batchSentAtNanos = 0L;
         batchStartRevision = handler.getRevision();
         logCraft("会话开始：" + (rapid ? "持续合成" : "单次合成") + (fromButton ? "，按钮触发" : "，热键触发"));
@@ -201,6 +269,10 @@ public class QuickCraftStonecutter implements ClientModInitializer {
         }
         predicting = true;
         try {
+            if (shulkerSession) {
+                pumpShulker(client);
+                return;
+            }
             for (int batches = 0; batches < MAX_BATCHES_PER_PUMP && (rapidCraftingActive
                     || singleCraftPending); batches++) {
                 if (rapidCraftingActive && !isRapidInputHeld(client)) {
@@ -225,13 +297,7 @@ public class QuickCraftStonecutter implements ClientModInitializer {
                     finish(client, Text.translatable("quickcraft.message.crafting.stopped"));
                     return;
                 }
-                if (matchesLockedInput(handler.getSlot(INPUT_SLOT).getStack()) && ItemStack.areItemsAndComponentsEqual(
-                        handler.getSlot(OUTPUT_SLOT).getStack(),
-                        lockedResultTemplate
-                ) && handler.getSelectedRecipe() != predictionRecipeIndex) {
-                    handler.onButtonClick(client.player, predictionRecipeIndex);
-                    refreshClientPrediction(handler);
-                }
+                restorePredictedSelection(client, handler);
                 if (!recoverInput(client)) {
                     return;
                 }
@@ -278,24 +344,9 @@ public class QuickCraftStonecutter implements ClientModInitializer {
                     return;
                 }
                 pickupWaitTicks = MAX_PICKUP_WAIT_TICKS;
-                if (!handler.getSlot(OUTPUT_SLOT).hasStack()) {
-                    int index = findAvailableRecipeIndex(handler, lockedRecipe);
-                    if (index < 0) {
-                        index = findAvailableRecipeIndexByResult(client, handler, lockedResultTemplate);
-                    }
-                    if (!isRecipeIndexAvailable(handler, index)) {
-                        finish(client, Text.translatable("quickcraft.message.stonecutter.no_selection"));
-                        return;
-                    }
-                    batchPhase = Phase.SELECT;
-                    predictionRecipeIndex = index;
-                    if (QuickCraftConfigs.isMouseCraftAckDebugEnabled()) {
-                        logCraft("选择配方：index=" + index);
-                    }
-                    if (handler.getSelectedRecipe() != index) {
-                        access.selectRecipeForCraft(client, handler, index);
-                    }
-                    refreshClientPrediction(handler);
+                if (!handler.getSlot(OUTPUT_SLOT).hasStack() && !selectLockedRecipe(client, handler)) {
+                    finish(client, Text.translatable("quickcraft.message.stonecutter.no_selection"));
+                    return;
                 }
                 ItemStack output = handler.getSlot(OUTPUT_SLOT).getStack();
                 if (output.isEmpty() || !ItemStack.areItemsAndComponentsEqual(output, lockedResultTemplate)) {
@@ -326,6 +377,303 @@ public class QuickCraftStonecutter implements ClientModInitializer {
             }
         } finally {
             predicting = false;
+        }
+    }
+
+    private void restorePredictedSelection(MinecraftClient client, StonecutterScreenHandler handler) {
+        if (handler.getSelectedRecipe() != predictionRecipeIndex && isRecipeIndexAvailable(handler, predictionRecipeIndex)
+                && matchesLockedInput(handler.getSlot(INPUT_SLOT).getStack())
+                && ItemStack.areItemsAndComponentsEqual(handler.getSlot(OUTPUT_SLOT).getStack(), lockedResultTemplate)
+                && ItemStack.areEqual(getDisplayResultStack(client, handler, predictionRecipeIndex), lockedResultTemplate)) {
+            handler.onButtonClick(client.player, predictionRecipeIndex);
+            refreshClientPrediction(handler);
+        }
+    }
+
+    private boolean prepareShulkerOutput(MinecraftClient client, StonecutterScreenHandler handler) {
+        restorePredictedSelection(client, handler);
+        return handler.getSlot(OUTPUT_SLOT).hasStack() || selectLockedRecipe(client, handler);
+    }
+
+    private int findPredictedRecipeIndex(MinecraftClient client, StonecutterScreenHandler handler) {
+        // 配方列表由当前输入在客户端筛选，复用索引前仍需核对产物，兼容重新补入等价原料。
+        if (isRecipeIndexAvailable(handler, predictionRecipeIndex) && ItemStack.areEqual(
+                getDisplayResultStack(client, handler, predictionRecipeIndex),
+                lockedResultTemplate
+        )) {
+            return predictionRecipeIndex;
+        }
+        return findAvailableRecipeIndexByResult(client, handler, lockedResultTemplate);
+    }
+
+    private boolean selectLockedRecipe(MinecraftClient client, StonecutterScreenHandler handler) {
+        int index = findAvailableRecipeIndex(handler, lockedRecipe);
+        if (index < 0) {
+            index = findPredictedRecipeIndex(client, handler);
+        }
+        if (!isRecipeIndexAvailable(handler, index)) {
+            return false;
+        }
+        batchPhase = Phase.SELECT;
+        predictionRecipeIndex = index;
+        if (QuickCraftConfigs.isMouseCraftAckDebugEnabled()) {
+            logCraft("选择配方：index=" + index);
+        }
+        if (handler.getSelectedRecipe() != index) {
+            access.selectRecipeForCraft(client, handler, index);
+        }
+        refreshClientPrediction(handler);
+        return true;
+    }
+
+    private void pumpShulker(MinecraftClient client) {
+        boolean stop = !isRapidInputHeld(client) || !QuickCraftConfigs.isStonecutterShulkerCraftAvailable();
+        if (shulkerAck != null) {
+            stopShulkerAfterAck |= stop;
+            return;
+        }
+        if (stop || stopShulkerAfterAck) {
+            finish(client, Text.translatable("quickcraft.message.crafting.stopped"));
+            return;
+        }
+        StonecutterScreenHandler handler = sessionHandler;
+        if (!handler.getCursorStack().isEmpty() || QuickContainerLock.isLockedSlot(handler, INPUT_SLOT)
+                || QuickContainerLock.isLockedSlot(handler, OUTPUT_SLOT)) {
+            finish(client, Text.translatable("quickcraft.message.crafting.stopped"));
+            return;
+        }
+        ItemStack input = handler.getSlot(INPUT_SLOT).getStack();
+        if (input.isEmpty()) {
+            refillShulkerBatch(client, handler);
+            return;
+        }
+        if (!matchesLockedInput(input)) {
+            finish(client, Text.translatable("quickcraft.message.stonecutter.input_changed"));
+            return;
+        }
+
+        List<ItemStack> before = QuickCraftWorkbenchShulkerCraft.snapshotHandler(handler);
+        beginBatch(Phase.OUTPUT);
+        if (!prepareShulkerOutput(client, handler)) {
+            finish(client, Text.translatable("quickcraft.message.stonecutter.no_selection"));
+            return;
+        }
+        int craftedBefore = readCraftedStat(client);
+        ShulkerOutput drained = drainShulkerOutput(client, handler);
+        awaitShulkerAck(before, craftedBefore, drained.consumed(), drained.failure());
+    }
+
+    private ShulkerOutput drainShulkerOutput(MinecraftClient client, StonecutterScreenHandler handler) {
+        if (!ItemStack.areEqual(handler.getSlot(OUTPUT_SLOT).getStack(), lockedResultTemplate)) {
+            return new ShulkerOutput(0, Text.translatable("quickcraft.message.crafting.shulker_grid_desync"));
+        }
+        batchPhase = Phase.OUTPUT;
+        int inputBefore = handler.getSlot(INPUT_SLOT).getStack().getCount();
+        Text failure = null;
+        if (packShulkerOutput) {
+            failure = QuickContainerLock.callWithPlayerSlotLocksBypassed(() -> packOutputBatch(client, handler));
+        } else {
+            access.throwOutput(client, handler, lockedResultTemplate);
+        }
+        int consumed = inputBefore - handler.getSlot(INPUT_SLOT).getStack().getCount();
+        if (consumed <= 0 && failure == null) {
+            failure = Text.translatable("quickcraft.message.crafting.shulker_grid_desync");
+        }
+        return new ShulkerOutput(Math.max(0, consumed), failure);
+    }
+
+    private void refillShulkerBatch(MinecraftClient client, StonecutterScreenHandler handler) {
+        boolean combineOutput = shulkerMode != WorkbenchShulkerPipelineMode.RESPONSE_STABLE;
+        int maxRefills = QuickCraftWorkbenchShulkerCraft.combinesRefillAndOutput(shulkerMode)
+                ? QuickCraftWorkbenchShulker.sourceBatchesPerAck(shulkerMode) : 1;
+        List<ItemStack> before = QuickCraftWorkbenchShulkerCraft.snapshotHandler(handler);
+        int craftedBefore = readCraftedStat(client);
+        int consumed = 0;
+        Text failure = null;
+        for (int refill = 0; refill < maxRefills; refill++) {
+            int loose = findBestSupplyIngredientSlot(client.player.getInventory(), handler, lockedRecipe);
+            int box = loose >= 0 ? -1 : QuickCraftWorkbenchShulker.findSourceSlot(
+                    handler,
+                    material -> matchesLockedInput(material) && handler.getSlot(INPUT_SLOT).canInsert(material),
+                    Set.of()
+            );
+            if (loose < 0 && box < 0) {
+                failure = Text.translatable("quickcraft.message.crafting.no_ingredients");
+                if (refill == 0) {
+                    finish(client, failure);
+                    return;
+                }
+                break;
+            }
+            if (refill == 0) {
+                beginBatch(Phase.REFILL);
+            }
+            if (loose >= 0) {
+                click(client, playerInventoryIndexToHandlerSlot(loose), 0, SlotActionType.QUICK_MOVE);
+            } else {
+                failure = refillFromShulker(client, handler, box);
+            }
+            if (failure != null) {
+                break;
+            }
+            if (!matchesLockedInput(handler.getSlot(INPUT_SLOT).getStack())) {
+                failure = Text.translatable("quickcraft.message.crafting.shulker_grid_desync");
+                break;
+            }
+            if (!combineOutput) {
+                break;
+            }
+            if (!prepareShulkerOutput(client, handler)) {
+                failure = Text.translatable("quickcraft.message.stonecutter.no_selection");
+                break;
+            }
+            ShulkerOutput drained = drainShulkerOutput(client, handler);
+            consumed += drained.consumed();
+            failure = drained.failure();
+            if (failure != null || !handler.getSlot(INPUT_SLOT).getStack().isEmpty()) {
+                break;
+            }
+        }
+        awaitShulkerAck(before, craftedBefore, consumed, failure);
+    }
+
+    private Text refillFromShulker(MinecraftClient client, StonecutterScreenHandler handler, int box) {
+        click(client, box, 0, SlotActionType.PICKUP);
+        ItemStack held = handler.getCursorStack();
+        ItemStack material = QuickCraftWorkbenchShulkerContents.get(held).material();
+        boolean extracted = QuickCraftWorkbenchShulkerOutput.isShulkerBox(held) && held.getCount() == 1
+                && matchesLockedInput(material)
+                && QuickCraftWorkbenchShulker.extractIntoEmptySlot(client, handler, INPUT_SLOT, material) > 0;
+        if (!QuickCraftWorkbenchShulkerOutput.returnBox(client, handler, box)) {
+            return Text.translatable("quickcraft.message.crafting.shulker_cursor_blocked");
+        }
+        return extracted ? null : Text.translatable("quickcraft.message.crafting.shulker_unavailable");
+    }
+
+    private Text packOutputBatch(MinecraftClient client, StonecutterScreenHandler handler) {
+        int box = QuickCraftWorkbenchShulkerOutput.takeBox(client, handler, lockedResultTemplate);
+        if (box < 0) {
+            return Text.translatable(handler.getCursorStack().isEmpty()
+                    ? "quickcraft.message.crafting.no_output_shulker"
+                    : "quickcraft.message.crafting.shulker_cursor_blocked");
+        }
+        Text failure = null;
+        int available = Math.min(64, handler.getSlot(INPUT_SLOT).getStack().getCount());
+        for (int i = 0; i < available; i++) {
+            if (!ItemStack.areEqual(handler.getSlot(OUTPUT_SLOT).getStack(), lockedResultTemplate)
+                    || QuickCraftWorkbenchShulkerOutput.getCapacity(handler.getCursorStack(), lockedResultTemplate)
+                            < lockedResultTemplate.getCount()) {
+                break;
+            }
+            int before = handler.getSlot(INPUT_SLOT).getStack().getCount();
+            if (!QuickCraftWorkbenchShulkerOutput.storeOnce(client, handler, OUTPUT_SLOT, lockedResultTemplate)
+                    || handler.getSlot(INPUT_SLOT).getStack().getCount() != before - 1) {
+                failure = Text.translatable("quickcraft.message.crafting.shulker_output_failed");
+                break;
+            }
+        }
+        return QuickCraftWorkbenchShulkerOutput.returnBox(client, handler, box) ? failure
+                : Text.translatable("quickcraft.message.crafting.shulker_cursor_blocked");
+    }
+
+    private int readCraftedStat(MinecraftClient client) {
+        return client.player.getStatHandler().getStat(Stats.CRAFTED.getOrCreateStat(lockedResultTemplate.getItem()));
+    }
+
+    private void awaitShulkerAck(List<ItemStack> before, int craftedBefore, int consumed, Text stopMessage) {
+        long minimumCraftedStat = consumed == 0 ? 0L : Math.min(
+                Integer.MAX_VALUE,
+                craftedBefore + (long) consumed * lockedResultTemplate.getCount()
+        );
+        List<ItemStack> expectedSlots = QuickCraftWorkbenchShulkerCraft.snapshotHandler(sessionHandler);
+        List<Integer> relevantSlots = QuickCraftWorkbenchShulkerCraft.collectAckRelevantSlots(
+                before,
+                expectedSlots,
+                OUTPUT_SLOT
+        );
+        shulkerAck = new ShulkerAck(
+                sessionNetwork,
+                sessionId,
+                System.nanoTime(),
+                expectedSlots,
+                relevantSlots,
+                minimumCraftedStat,
+                stopMessage
+        );
+        // 正确的预测可能没有槽位回包，统计请求在服务端主线程排在本批点击之后。
+        sessionNetwork.sendPacket(new ClientStatusC2SPacket(ClientStatusC2SPacket.Mode.REQUEST_STATS));
+        logCraft("等待盒喷 ACK");
+    }
+
+    public static void onServerStatistics(ClientPlayNetworkHandler source) {
+        if (INSTANCE != null && INSTANCE.shulkerAck != null) {
+            QuickContainerLock.runForAction(
+                    QuickSlotLockAction.STONECUTTER,
+                    () -> INSTANCE.confirmShulkerAck(MinecraftClient.getInstance(), source)
+            );
+        }
+    }
+
+    private void confirmShulkerAck(MinecraftClient client, ClientPlayNetworkHandler source) {
+        ShulkerAck ack = shulkerAck;
+        if (ack == null || ack.network() != source) {
+            return;
+        }
+        shulkerAck = null;
+        if (!shulkerSession || !rapidCraftingActive || ack.sessionId() != sessionId || !isSessionValid(client)) {
+            return;
+        }
+        if (!sessionHandler.getCursorStack().isEmpty()) {
+            finish(client, Text.translatable("quickcraft.message.crafting.shulker_cursor_blocked"));
+            return;
+        }
+        if (readCraftedStat(client) < ack.minimumCraftedStat() || !matchesShulkerAckSlots(ack)) {
+            finish(client, Text.translatable("quickcraft.message.crafting.shulker_grid_desync"));
+            return;
+        }
+        logCraft("盒喷 ACK 已确认");
+        if (ack.stopMessage() != null) {
+            finish(client, ack.stopMessage());
+        } else {
+            pump(client);
+        }
+    }
+
+    private boolean matchesShulkerAckSlots(ShulkerAck ack) {
+        for (int slotId : ack.relevantSlots()) {
+            if (slotId != OUTPUT_SLOT && !ItemStack.areEqual(
+                    sessionHandler.getSlot(slotId).getStack(),
+                    ack.expectedSlots().get(slotId)
+            )) {
+                return false;
+            }
+        }
+        ItemStack actual = sessionHandler.getSlot(OUTPUT_SLOT).getStack();
+        ItemStack expected = ack.expectedSlots().get(OUTPUT_SLOT);
+        if (ItemStack.areEqual(actual, expected)) {
+            return true;
+        }
+        // 合并批次中，选配方的输出回包可能先抵达，耗空原料时无需再发一次匹配的预测。
+        if (ack.minimumCraftedStat() > 0 && expected.isEmpty()
+                && sessionHandler.getSlot(INPUT_SLOT).getStack().isEmpty() && ItemStack.areEqual(actual, lockedResultTemplate)) {
+            sessionHandler.getSlot(OUTPUT_SLOT).setStackNoCallbacks(ItemStack.EMPTY);
+            return true;
+        }
+        return false;
+    }
+
+    private void expireShulkerAck(MinecraftClient client) {
+        ShulkerAck ack = shulkerAck;
+        if (ack == null) {
+            return;
+        }
+        if (ack.network() != client.getNetworkHandler()) {
+            shulkerAck = null;
+        } else if (QuickCraftWorkbenchShulkerCraft.hasAckStatsProbeTimedOut(System.nanoTime() - ack.sentAtNanos())) {
+            shulkerAck = null;
+            if (shulkerSession && rapidCraftingActive && ack.sessionId() == sessionId && isSessionValid(client)) {
+                finish(client, Text.translatable("quickcraft.message.stonecutter.shulker_ack_timeout"));
+            }
         }
     }
 
@@ -457,7 +805,7 @@ public class QuickCraftStonecutter implements ClientModInitializer {
         batchSourceSlot = -1;
         batchSourceCount = 0;
         batchSentAtNanos = System.nanoTime();
-        if (rapidCraftingActive) {
+        if (rapidCraftingActive && !shulkerSession) {
             rateLimiter.recordDispatch(QuickCraftConfigs.getCraftsPerSecond(), batchSentAtNanos);
         }
         logCraft("批次开始");
@@ -571,10 +919,12 @@ public class QuickCraftStonecutter implements ClientModInitializer {
         if (QuickCraftConfigs.isMouseCraftAckDebugEnabled()) {
             logCraft("结束会话：" + message.getString());
         }
-        if (rapidCraftingActive && isSessionValid(client) && sessionHandler.getCursorStack().isEmpty()
+        if (!shulkerSession && rapidCraftingActive && isSessionValid(client)
+                && sessionHandler.getCursorStack().isEmpty()
                 && QuickCraftConfigs.isDropCraftResultsOnStopEnabled()) {
             dropInventoryCraftResults(client, sessionHandler);
         }
+        endShulkerSession();
         rapidCraftingActive = false;
         singleCraftPending = false;
         sendStatusMessage(client, message);
@@ -584,14 +934,21 @@ public class QuickCraftStonecutter implements ClientModInitializer {
         if (rapidCraftingActive || singleCraftPending) {
             logCraft("取消会话：" + reason);
         }
+        endShulkerSession();
         rapidCraftingActive = false;
         singleCraftPending = false;
         lastVDown = false;
         lastAltCDown = false;
         sessionHandler = null;
         sessionNetwork = null;
-        predictionRecipeIndex = -1;
         clearLockedSelection();
+    }
+
+    private void endShulkerSession() {
+        if (shulkerSession) {
+            QuickCraftWorkbenchShulkerContents.clear();
+            shulkerSession = false;
+        }
     }
 
     private int dropInventoryCraftResults(MinecraftClient client, StonecutterScreenHandler handler) {
@@ -716,6 +1073,7 @@ public class QuickCraftStonecutter implements ClientModInitializer {
         lockedRecipe = recipe;
         lockedInputTemplate = copyTemplate(handler.getSlot(INPUT_SLOT).getStack());
         lockedResultTemplate = resultTemplate.copy();
+        predictionRecipeIndex = selectedIndex;
         return true;
     }
 
@@ -776,6 +1134,7 @@ public class QuickCraftStonecutter implements ClientModInitializer {
     }
 
     private void clearLockedSelection() {
+        predictionRecipeIndex = -1;
         lockedRecipe = null;
         lockedInputTemplate = ItemStack.EMPTY;
         lockedResultTemplate = ItemStack.EMPTY;

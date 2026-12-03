@@ -275,6 +275,20 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 true,
                 ""
         ).apply(CRAFTING_TRANSLATION_PREFIX);
+        public static final ConfigBooleanHotkeyed ENABLE_STONECUTTER_QUICK_SHULKER = new ConfigBooleanHotkeyed(
+                "enableStonecutterQuickShulker",
+                false,
+                ""
+        ).apply(CRAFTING_TRANSLATION_PREFIX);
+        public static final ConfigOptionList STONECUTTER_QUICK_SHULKER_PIPELINE_MODE = new ConfigOptionList(
+                "stonecutterQuickShulkerPipelineMode",
+                WorkbenchShulkerPipelineMode.RESPONSE_STABLE
+        ).apply(CRAFTING_TRANSLATION_PREFIX);
+        public static final ConfigBooleanHotkeyed ENABLE_STONECUTTER_QUICK_SHULKER_OUTPUT = new ConfigBooleanHotkeyed(
+                "enableStonecutterQuickShulkerOutput",
+                false,
+                ""
+        ).apply(CRAFTING_TRANSLATION_PREFIX);
         public static final ConfigBooleanHotkeyed ENABLE_ANVIL_RENAME = new ConfigBooleanHotkeyed(
                 "enableAnvilRenameQuickCraft",
                 true,
@@ -322,6 +336,9 @@ public final class QuickCraftConfigs implements IConfigHandler {
                         ENABLE_WORKBENCH_QUICK_SHULKER_OUTPUT,
                         ENABLE_BACKPACK,
                         ENABLE_STONECUTTER,
+                        ENABLE_STONECUTTER_QUICK_SHULKER,
+                        STONECUTTER_QUICK_SHULKER_PIPELINE_MODE,
+                        ENABLE_STONECUTTER_QUICK_SHULKER_OUTPUT,
                         ENABLE_ANVIL_RENAME,
                         ENABLE_ANVIL_ASSISTANT,
                         ANVIL_CREATIVE_NO_BOOKS,
@@ -1128,6 +1145,8 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 Crafting.ENABLE_WORKBENCH_QUICK_SHULKER_OUTPUT,
                 Crafting.ENABLE_BACKPACK,
                 Crafting.ENABLE_STONECUTTER,
+                Crafting.ENABLE_STONECUTTER_QUICK_SHULKER,
+                Crafting.ENABLE_STONECUTTER_QUICK_SHULKER_OUTPUT,
                 Crafting.ENABLE_ANVIL_RENAME,
                 Crafting.ENABLE_ANVIL_ASSISTANT,
                 Crafting.SHOW_CRAFT_ACTION_BUTTON,
@@ -1214,6 +1233,8 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 Crafting.ENABLE_WORKBENCH_QUICK_SHULKER_OUTPUT,
                 Crafting.ENABLE_BACKPACK,
                 Crafting.ENABLE_STONECUTTER,
+                Crafting.ENABLE_STONECUTTER_QUICK_SHULKER,
+                Crafting.ENABLE_STONECUTTER_QUICK_SHULKER_OUTPUT,
                 Crafting.ENABLE_ANVIL_RENAME,
                 Crafting.ENABLE_ANVIL_ASSISTANT,
                 Crafting.SHOW_CRAFT_ACTION_BUTTON,
@@ -1307,6 +1328,22 @@ public final class QuickCraftConfigs implements IConfigHandler {
 
     public static boolean isBackpackQuickCraftEnabled() {
         return Crafting.ENABLE_BACKPACK.getBooleanValue();
+    }
+
+    public static boolean isStonecutterShulkerCraftConfigured() {
+        return Crafting.ENABLE_STONECUTTER_QUICK_SHULKER.getBooleanValue();
+    }
+
+    public static boolean isStonecutterShulkerCraftAvailable() {
+        return isStonecutterShulkerCraftConfigured() && ModSupport.ENABLE_QUICK_SHULKER.getBooleanValue();
+    }
+
+    public static WorkbenchShulkerPipelineMode getStonecutterShulkerPipelineMode() {
+        return (WorkbenchShulkerPipelineMode) Crafting.STONECUTTER_QUICK_SHULKER_PIPELINE_MODE.getOptionListValue();
+    }
+
+    public static boolean isStonecutterOutputToShulkerEnabled() {
+        return Crafting.ENABLE_STONECUTTER_QUICK_SHULKER_OUTPUT.getBooleanValue();
     }
 
     public static boolean isStonecutterQuickCraftEnabled() {

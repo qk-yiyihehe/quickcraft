@@ -4,10 +4,12 @@ import com.yiyihehe.quickcraft.QuickCraftKeyBindings;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.crafting.QuickCraftActionButton;
 import com.yiyihehe.quickcraft.crafting.QuickCraftStonecutter;
+import com.yiyihehe.quickcraft.crafting.QuickCraftWorkbenchOptionButton;
 import com.yiyihehe.quickcraft.render.QuickDraggableButton;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.client.gui.screen.ingame.StonecutterScreen;
+import net.minecraft.client.gui.tooltip.Tooltip;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.screen.StonecutterScreenHandler;
 import net.minecraft.text.Text;
@@ -25,6 +27,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class CraftActionButtonStonecutterMixin extends HandledScreen<StonecutterScreenHandler> {
     @Unique
     private QuickCraftActionButton quickcraft$craftButton;
+    @Unique
+    private QuickCraftWorkbenchOptionButton quickcraft$modeButton;
+    @Unique
+    private QuickCraftWorkbenchOptionButton quickcraft$outputButton;
 
     protected CraftActionButtonStonecutterMixin(
             StonecutterScreenHandler handler,
@@ -36,7 +42,9 @@ public abstract class CraftActionButtonStonecutterMixin extends HandledScreen<St
 
     @Inject(method = "render", at = @At("HEAD"))
     private void quickcraft$addCraftButton(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        if (!QuickCraftConfigs.isStonecutterQuickCraftEnabled() || !QuickCraftConfigs.isCraftActionButtonVisible()) {
+        boolean enabled = QuickCraftConfigs.isStonecutterQuickCraftEnabled();
+        this.quickcraft$syncShulkerButtons(enabled);
+        if (!enabled || !QuickCraftConfigs.isCraftActionButtonVisible()) {
             if (this.quickcraft$craftButton != null) {
                 this.quickcraft$craftButton.visible = false;
             }
@@ -75,5 +83,59 @@ public abstract class CraftActionButtonStonecutterMixin extends HandledScreen<St
                 this.x + this.getScreenHandler().getSlot(1).x + 13,
                 this.y + this.getScreenHandler().getSlot(1).y + 13
         );
+    }
+
+    @Unique
+    private void quickcraft$syncShulkerButtons(boolean enabled) {
+        if (enabled && (this.quickcraft$modeButton == null || !this.children().contains(this.quickcraft$modeButton))) {
+            this.quickcraft$modeButton = this.addDrawableChild(
+                    QuickCraftWorkbenchOptionButton.mode(
+                            this.x + 138,
+                            this.y + 2,
+                            button -> QuickCraftStonecutter.toggleShulkerMode(),
+                            QuickDraggableButton.PositionKey.STONECUTTER_MODE,
+                            QuickCraftConfigs::isStonecutterShulkerCraftConfigured
+                    )
+            );
+            this.quickcraft$outputButton = this.addDrawableChild(
+                    QuickCraftWorkbenchOptionButton.output(
+                            this.x + 156,
+                            this.y + 2,
+                            button -> QuickCraftStonecutter.toggleShulkerOutput(),
+                            QuickDraggableButton.PositionKey.STONECUTTER_OUTPUT,
+                            QuickCraftConfigs::isStonecutterShulkerCraftConfigured,
+                            QuickCraftConfigs::isStonecutterOutputToShulkerEnabled
+                    )
+            );
+        }
+        if (this.quickcraft$modeButton == null) {
+            return;
+        }
+        this.quickcraft$modeButton.visible = enabled;
+        this.quickcraft$outputButton.visible = enabled;
+        if (!enabled) {
+            return;
+        }
+
+        boolean shulkerMode = QuickCraftConfigs.isStonecutterShulkerCraftConfigured();
+        this.quickcraft$modeButton.active = QuickCraftStonecutter.canToggleShulkerOptions();
+        this.quickcraft$outputButton.active = this.quickcraft$modeButton.active
+                && QuickCraftConfigs.isStonecutterShulkerCraftAvailable();
+        this.quickcraft$modeButton.setDefaultPosition(this.x + 138, this.y + 2);
+        this.quickcraft$outputButton.setDefaultPosition(this.x + 156, this.y + 2);
+        Text modeTooltip = Text.translatable(
+                shulkerMode ? "quickcraft.button.stonecutter_mode.shulker.tooltip"
+                        : "quickcraft.button.workbench_mode.normal.tooltip"
+        );
+        this.quickcraft$modeButton.setMessage(modeTooltip);
+        this.quickcraft$modeButton.setTooltip(Tooltip.of(modeTooltip));
+        Text outputTooltip = Text.translatable(
+                !shulkerMode ? "quickcraft.button.workbench_output.disabled.tooltip"
+                        : QuickCraftConfigs.isStonecutterOutputToShulkerEnabled()
+                                ? "quickcraft.button.workbench_output.shulker.tooltip"
+                                : "quickcraft.button.workbench_output.drop.tooltip"
+        );
+        this.quickcraft$outputButton.setMessage(outputTooltip);
+        this.quickcraft$outputButton.setTooltip(Tooltip.of(outputTooltip));
     }
 }

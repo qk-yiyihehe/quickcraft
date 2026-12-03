@@ -411,7 +411,7 @@ public final class QuickCraftWorkbenchShulkerCraft implements ClientModInitializ
         ackBatchId++;
         ackBatchKind = kind;
         ackExpectedSlots = snapshotHandler(handler);
-        ackExpectedSlotIds = collectAckRelevantSlots(initialSlots, ackExpectedSlots);
+        ackExpectedSlotIds = collectAckRelevantSlots(initialSlots, ackExpectedSlots, GRID_END);
         ackExpectedCursor = handler.getCarried().copy();
         ackBatchSentAtNanos = System.nanoTime();
         ackBatchLastProgressAtNanos = ackBatchSentAtNanos;
@@ -702,7 +702,7 @@ public final class QuickCraftWorkbenchShulkerCraft implements ClientModInitializ
         return elapsedNanos >= ACK_STATS_PROBE_TIMEOUT_NANOS;
     }
 
-    private List<ItemStack> snapshotHandler(CraftingMenu handler) {
+    static List<ItemStack> snapshotHandler(AbstractContainerMenu handler) {
         List<ItemStack> snapshot = new ArrayList<>(handler.slots.size());
         for (Slot slot : handler.slots) {
             snapshot.add(slot.getItem().copy());
@@ -726,10 +726,14 @@ public final class QuickCraftWorkbenchShulkerCraft implements ClientModInitializ
         return true;
     }
 
-    private List<Integer> collectAckRelevantSlots(List<ItemStack> initialSlots, List<ItemStack> expectedSlots) {
+    static List<Integer> collectAckRelevantSlots(
+            List<ItemStack> initialSlots,
+            List<ItemStack> expectedSlots,
+            int lastCraftingSlot
+    ) {
         List<Integer> slotIds = new ArrayList<>();
         for (int slotId = 0; slotId < expectedSlots.size(); slotId++) {
-            if (slotId <= GRID_END || slotId >= initialSlots.size() || !ItemStack.matches(
+            if (slotId <= lastCraftingSlot || slotId >= initialSlots.size() || !ItemStack.matches(
                     initialSlots.get(slotId),
                     expectedSlots.get(slotId)
             )) {
@@ -1020,7 +1024,7 @@ public final class QuickCraftWorkbenchShulkerCraft implements ClientModInitializ
                     return completed > 0;
                 }
             }
-            if (!QuickCraftWorkbenchShulkerOutput.storeOnce(client, handler, output)) {
+            if (!QuickCraftWorkbenchShulkerOutput.storeOnce(client, handler, OUTPUT_SLOT, output)) {
 
                 boolean returned = returnOutputBox(client, handler, sourceSlot);
                 if (returned) {

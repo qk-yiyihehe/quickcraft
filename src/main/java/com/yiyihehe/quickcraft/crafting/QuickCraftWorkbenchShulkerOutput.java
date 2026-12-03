@@ -7,7 +7,6 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.BlockItem;
 import net.minecraft.item.ItemStack;
-import net.minecraft.screen.CraftingScreenHandler;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.screen.slot.Slot;
 import net.minecraft.screen.slot.SlotActionType;
@@ -17,12 +16,12 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * 潜影盒工作台喷射的产物装盒策略。目标盒选择不受格子锁影响。
+ * 盒喷的产物装盒策略。目标盒选择不受格子锁影响。
  */
 final class QuickCraftWorkbenchShulkerOutput {
     private QuickCraftWorkbenchShulkerOutput() {}
 
-    static int takeBox(MinecraftClient client, CraftingScreenHandler handler, ItemStack output) {
+    static int takeBox(MinecraftClient client, ScreenHandler handler, ItemStack output) {
         var player = client.player;
         var manager = client.interactionManager;
         if (player == null
@@ -52,21 +51,21 @@ final class QuickCraftWorkbenchShulkerOutput {
         return -1;
     }
 
-    static boolean storeOnce(MinecraftClient client, CraftingScreenHandler handler, ItemStack output) {
+    static boolean storeOnce(MinecraftClient client, ScreenHandler handler, int outputSlotId, ItemStack output) {
         if (client.player == null
                 || client.interactionManager == null
-                || !handler.getSlot(0).hasStack()
-                || !ItemStack.areItemsAndComponentsEqual(handler.getSlot(0).getStack(), output)
+                || !handler.getSlot(outputSlotId).hasStack()
+                || !ItemStack.areItemsAndComponentsEqual(handler.getSlot(outputSlotId).getStack(), output)
                 || getCapacity(handler.getCursorStack(), output) < output.getCount()) {
             return false;
         }
 
         int capacityBefore = getCapacity(handler.getCursorStack(), output);
-        client.interactionManager.clickSlot(handler.syncId, 0, 1, SlotActionType.PICKUP, client.player);
+        client.interactionManager.clickSlot(handler.syncId, outputSlotId, 1, SlotActionType.PICKUP, client.player);
         return getCapacity(handler.getCursorStack(), output) < capacityBefore;
     }
 
-    static boolean returnBox(MinecraftClient client, CraftingScreenHandler handler, int sourceSlotId) {
+    static boolean returnBox(MinecraftClient client, ScreenHandler handler, int sourceSlotId) {
         if (handler.getCursorStack().isEmpty()) {
             return true;
         }
@@ -94,7 +93,7 @@ final class QuickCraftWorkbenchShulkerOutput {
         return Math.max(0, matchingStackCapacity) + Math.max(0, 27 - usedSlots) * Math.max(0, maxStackSize);
     }
 
-    private static Slot findBox(CraftingScreenHandler handler, ItemStack output) {
+    private static Slot findBox(ScreenHandler handler, ItemStack output) {
         Slot emptyCandidate = null;
         for (Slot slot : getPlayerStorageSlots(handler)) {
             if (QuickContainerLock.hasProtectedShulkerSlots(slot.getIndex()) || !slot.hasStack() || slot.getStack().getCount() != 1 || !isShulkerBox(slot.getStack())) {
@@ -120,7 +119,7 @@ final class QuickCraftWorkbenchShulkerOutput {
         return emptyCandidate;
     }
 
-    private static Slot splitEmptyBox(MinecraftClient client, CraftingScreenHandler handler) {
+    private static Slot splitEmptyBox(MinecraftClient client, ScreenHandler handler) {
         var player = client.player;
         var manager = client.interactionManager;
         if (player == null || manager == null) {
@@ -197,7 +196,7 @@ final class QuickCraftWorkbenchShulkerOutput {
         return stack.getCount() == 1 && isShulkerBox(stack);
     }
 
-    private static List<Slot> getPlayerStorageSlots(CraftingScreenHandler handler) {
+    private static List<Slot> getPlayerStorageSlots(ScreenHandler handler) {
         List<Slot> slots = new ArrayList<>();
         for (Slot slot : handler.slots) {
             if (slot.inventory instanceof PlayerInventory && slot.getIndex() >= 0 && slot

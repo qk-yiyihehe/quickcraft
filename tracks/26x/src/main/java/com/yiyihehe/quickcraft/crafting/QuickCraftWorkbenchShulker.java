@@ -22,6 +22,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * 工作台持续合成的直接潜影盒补料器。
@@ -247,33 +248,11 @@ public final class QuickCraftWorkbenchShulker {
                 break;
             }
 
-            Slot target = handler.getSlot(targetSlotId);
-            int before = target.hasItem() ? target.getItem().getCount() : 0;
-            client.gameMode.handleContainerInput(
-                    handler.containerId,
-                    targetSlotId,
-                    1,
-                    ContainerInput.PICKUP,
-                    client.player
-            );
-            ItemStack after = target.getItem();
-            int afterCount = !after.isEmpty() && ItemStack.isSameItemSameComponents(after, boxMaterial) ? after
-                    .getCount() : 0;
-            if (afterCount <= before) {
-                if (handler.getCarried().isEmpty() && isSingleShulker(after)) {
-                    client.gameMode.handleContainerInput(
-                            handler.containerId,
-                            targetSlotId,
-                            0,
-                            ContainerInput.PICKUP,
-                            client.player
-                    );
-                }
+            int moved = extractIntoEmptySlot(client, handler, targetSlotId, boxMaterial);
+            if (moved == 0) {
                 extractionUnavailable = true;
-
                 break;
             }
-            int moved = afterCount - before;
             clicks++;
             task.movedItems += moved;
 
@@ -320,6 +299,25 @@ public final class QuickCraftWorkbenchShulker {
                 handler.getCarried().isEmpty() ? null
                         : Component.translatable("quickcraft.message.crafting.shulker_cursor_blocked")
         );
+    }
+
+    static int extractIntoEmptySlot(
+            Minecraft client,
+            AbstractContainerMenu handler,
+            int targetSlotId,
+            ItemStack material
+    ) {
+        Slot target = handler.getSlot(targetSlotId);
+        client.gameMode.handleContainerInput(handler.containerId, targetSlotId, 1, ContainerInput.PICKUP, client.player);
+        ItemStack after = target.getItem();
+        if (!after.isEmpty() && ItemStack.isSameItemSameComponents(after, material)) {
+            return after.getCount();
+        }
+        // 未启用拆包时右键会把盒子放进空格，先原路拿回。
+        if (handler.getCarried().isEmpty() && isSingleShulker(after)) {
+            client.gameMode.handleContainerInput(handler.containerId, targetSlotId, 0, ContainerInput.PICKUP, client.player);
+        }
+        return 0;
     }
 
     private static boolean returnHeldBox(Minecraft client, CraftingMenu handler, Slot sourceSlot) {
@@ -531,8 +529,21 @@ public final class QuickCraftWorkbenchShulker {
     }
 
     private static SourceShulker findSource(
-            AbstractContainerMenu handler,
+            CraftingMenu handler,
             List<ItemStack> pattern,
+            Set<Integer> excludedPlayerIndices
+    ) {
+        int slotId = findSourceSlot(
+                handler,
+                material -> findFillableGridSlot(handler, pattern, material) != -1,
+                excludedPlayerIndices
+        );
+        return slotId < 0 ? null : new SourceShulker(handler.getSlot(slotId).getContainerSlot());
+    }
+
+    static int findSourceSlot(
+            AbstractContainerMenu handler,
+            Predicate<ItemStack> acceptsMaterial,
             Set<Integer> excludedPlayerIndices
     ) {
         List<Slot> slots = getPlayerStorageSlots(handler);
@@ -541,7 +552,7 @@ public final class QuickCraftWorkbenchShulker {
                         Slot::getContainerSlot
                 )
         );
-        SourceShulker bestSource = null;
+        int bestSource = -1;
         int smallestCount = Integer.MAX_VALUE;
         int scannedShulkers = 0;
         for (Slot slot : slots) {
@@ -564,16 +575,12 @@ public final class QuickCraftWorkbenchShulker {
                 continue;
             }
             ItemStack material = contents.material();
-            if (!(handler instanceof CraftingMenu craftingHandler) || findFillableGridSlot(
-                    craftingHandler,
-                    pattern,
-                    material
-            ) == -1) {
+            if (!acceptsMaterial.test(material)) {
                 continue;
             }
             int count = contents.count();
             if (count < smallestCount) {
-                bestSource = new SourceShulker(slot.getContainerSlot());
+                bestSource = slot.index;
                 smallestCount = count;
             }
         }

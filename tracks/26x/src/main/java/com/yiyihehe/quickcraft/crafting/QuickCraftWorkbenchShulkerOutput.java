@@ -7,7 +7,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.ContainerInput;
@@ -17,12 +16,12 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * 潜影盒工作台喷射的产物装盒策略。目标盒选择不受格子锁影响。
+ * 盒喷的产物装盒策略。目标盒选择不受格子锁影响。
  */
 final class QuickCraftWorkbenchShulkerOutput {
     private QuickCraftWorkbenchShulkerOutput() {}
 
-    static int takeBox(Minecraft client, CraftingMenu handler, ItemStack output) {
+    static int takeBox(Minecraft client, AbstractContainerMenu handler, ItemStack output) {
         if (client.player == null || client.gameMode == null || !handler.getCarried().isEmpty() || output.isEmpty()
                 || isShulkerBox(output)) {
             return -1;
@@ -58,21 +57,21 @@ final class QuickCraftWorkbenchShulkerOutput {
         return -1;
     }
 
-    static boolean storeOnce(Minecraft client, CraftingMenu handler, ItemStack output) {
+    static boolean storeOnce(Minecraft client, AbstractContainerMenu handler, int outputSlotId, ItemStack output) {
         if (client.player == null
                 || client.gameMode == null
-                || !handler.getSlot(0).hasItem()
-                || !ItemStack.isSameItemSameComponents(handler.getSlot(0).getItem(), output)
+                || !handler.getSlot(outputSlotId).hasItem()
+                || !ItemStack.isSameItemSameComponents(handler.getSlot(outputSlotId).getItem(), output)
                 || getCapacity(handler.getCarried(), output) < output.getCount()) {
             return false;
         }
 
         int capacityBefore = getCapacity(handler.getCarried(), output);
-        client.gameMode.handleContainerInput(handler.containerId, 0, 1, ContainerInput.PICKUP, client.player);
+        client.gameMode.handleContainerInput(handler.containerId, outputSlotId, 1, ContainerInput.PICKUP, client.player);
         return getCapacity(handler.getCarried(), output) < capacityBefore;
     }
 
-    static boolean returnBox(Minecraft client, CraftingMenu handler, int sourceSlotId) {
+    static boolean returnBox(Minecraft client, AbstractContainerMenu handler, int sourceSlotId) {
         if (handler.getCarried().isEmpty()) {
             return true;
         }
@@ -106,7 +105,7 @@ final class QuickCraftWorkbenchShulkerOutput {
         return Math.max(0, matchingStackCapacity) + Math.max(0, 27 - usedSlots) * Math.max(0, maxStackSize);
     }
 
-    private static Slot findBox(CraftingMenu handler, ItemStack output) {
+    private static Slot findBox(AbstractContainerMenu handler, ItemStack output) {
         Slot emptyCandidate = null;
         for (Slot slot : getPlayerStorageSlots(handler)) {
             if (!slot.hasItem() || slot.getItem().getCount() != 1 || !isShulkerBox(slot.getItem())) {
@@ -132,7 +131,7 @@ final class QuickCraftWorkbenchShulkerOutput {
         return emptyCandidate;
     }
 
-    private static Slot splitEmptyBox(Minecraft client, CraftingMenu handler) {
+    private static Slot splitEmptyBox(Minecraft client, AbstractContainerMenu handler) {
         List<Slot> slots = getPlayerStorageSlots(handler);
         Slot source = null;
         for (Slot slot : slots) {
@@ -216,7 +215,7 @@ final class QuickCraftWorkbenchShulkerOutput {
         return stack.getCount() == 1 && isShulkerBox(stack);
     }
 
-    private static List<Slot> getPlayerStorageSlots(CraftingMenu handler) {
+    private static List<Slot> getPlayerStorageSlots(AbstractContainerMenu handler) {
         List<Slot> slots = new ArrayList<>();
         for (Slot slot : handler.slots) {
             if (slot.container instanceof Inventory && slot.getContainerSlot() >= 0 && slot

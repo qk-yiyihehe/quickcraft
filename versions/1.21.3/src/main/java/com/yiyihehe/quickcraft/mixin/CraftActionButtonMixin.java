@@ -13,7 +13,6 @@ import net.minecraft.client.gui.tooltip.Tooltip;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.screen.CraftingScreenHandler;
 import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -45,30 +44,22 @@ public abstract class CraftActionButtonMixin extends HandledScreen<CraftingScree
         }
 
         this.quickcraft$modeButton = this.addDrawableChild(
-                new QuickCraftWorkbenchOptionButton(
+                QuickCraftWorkbenchOptionButton.mode(
                         this.x + 138,
                         this.y + 2,
-                        Text.translatable("quickcraft.button.workbench_mode.normal.tooltip"),
                         button -> QuickCraftWorkbenchRouter.toggleMode(),
                         QuickDraggableButton.PositionKey.WORKBENCH_MODE,
-                        Identifier.of("quickcraft", "textures/gui/workbench_normal_mode.png"),
-                        Identifier.of("quickcraft", "textures/gui/workbench_shulker_mode.png"),
-                        QuickCraftConfigs::isWorkbenchQuickShulkerCraftEnabled,
                         QuickCraftConfigs::isWorkbenchQuickShulkerCraftEnabled
                 )
         );
         this.quickcraft$outputButton = this.addDrawableChild(
-                new QuickCraftWorkbenchOptionButton(
+                QuickCraftWorkbenchOptionButton.output(
                         this.x + 156,
                         this.y + 2,
-                        Text.translatable("quickcraft.button.workbench_output.disabled.tooltip"),
                         button -> QuickCraftWorkbenchRouter.toggleOutputToShulker(),
                         QuickDraggableButton.PositionKey.WORKBENCH_OUTPUT,
-                        Identifier.of("quickcraft", "textures/gui/workbench_output_drop.png"),
-                        Identifier.of("quickcraft", "textures/gui/workbench_output_shulker.png"),
-                        QuickCraftConfigs::isWorkbenchQuickCraftOutputToShulkerEnabled,
-                        () -> QuickCraftConfigs.isWorkbenchQuickShulkerCraftEnabled() && QuickCraftConfigs
-                                .isWorkbenchQuickCraftOutputToShulkerEnabled()
+                        QuickCraftConfigs::isWorkbenchQuickShulkerCraftEnabled,
+                        QuickCraftConfigs::isWorkbenchQuickCraftOutputToShulkerEnabled
                 )
         );
         if (!QuickCraftConfigs.isCraftActionButtonVisible()) {

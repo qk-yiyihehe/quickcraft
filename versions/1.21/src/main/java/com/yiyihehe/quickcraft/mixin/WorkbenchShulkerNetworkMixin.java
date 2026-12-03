@@ -3,6 +3,7 @@ package com.yiyihehe.quickcraft.mixin;
 import com.yiyihehe.quickcraft.QuickContainerToolSync;
 import com.yiyihehe.quickcraft.crafting.QuickCraftAnvilRename;
 import com.yiyihehe.quickcraft.crafting.QuickCraftMouseCraftAckExecutor;
+import com.yiyihehe.quickcraft.crafting.QuickCraftStonecutter;
 import com.yiyihehe.quickcraft.crafting.QuickCraftWorkbenchShulkerCraft;
 import com.yiyihehe.quickcraft.portablestorage.QuickShulkerRestockFallback;
 import net.minecraft.client.MinecraftClient;
@@ -73,6 +74,7 @@ public abstract class WorkbenchShulkerNetworkMixin {
                 (ClientPlayNetworkHandler) (Object) this
         );
         QuickCraftWorkbenchShulkerCraft.onServerStatistics((ClientPlayNetworkHandler) (Object) this);
+        QuickCraftStonecutter.onServerStatistics((ClientPlayNetworkHandler) (Object) this);
         QuickCraftMouseCraftAckExecutor.onServerStatistics((ClientPlayNetworkHandler) (Object) this);
     }
 }

@@ -148,7 +148,13 @@ public class QuickCraftConfigScreen extends GuiConfigsBase {
         WORKBENCH_CRAFTING(QuickCraftConfigs.Crafting.ENABLE_WORKBENCH,
                 QuickCraftConfigs.Crafting.ENABLE_WORKBENCH_QUICK_SHULKER,
                 QuickCraftConfigs.Crafting.WORKBENCH_QUICK_SHULKER_PIPELINE_MODE,
-                QuickCraftConfigs.Crafting.ENABLE_WORKBENCH_QUICK_SHULKER_OUTPUT), ANVIL_ASSISTANT(
+                QuickCraftConfigs.Crafting.ENABLE_WORKBENCH_QUICK_SHULKER_OUTPUT),
+        STONECUTTER_CRAFTING(
+                QuickCraftConfigs.Crafting.ENABLE_STONECUTTER,
+                QuickCraftConfigs.Crafting.ENABLE_STONECUTTER_QUICK_SHULKER,
+                QuickCraftConfigs.Crafting.STONECUTTER_QUICK_SHULKER_PIPELINE_MODE,
+                QuickCraftConfigs.Crafting.ENABLE_STONECUTTER_QUICK_SHULKER_OUTPUT
+        ), ANVIL_ASSISTANT(
                         QuickCraftConfigs.Crafting.ENABLE_ANVIL_ASSISTANT, java.util.stream.Stream.concat(
                                 java.util.stream.Stream.of(
                                         QuickCraftConfigs.Crafting.ENABLE_ANVIL_RENAME,
