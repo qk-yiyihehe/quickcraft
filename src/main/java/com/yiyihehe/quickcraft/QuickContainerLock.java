@@ -94,6 +94,7 @@ public final class QuickContainerLock implements ClientModInitializer {
 
     private static final ThreadLocal<QuickSlotLockAction> ACTION = new ThreadLocal<>();
     private static final ThreadLocal<Integer> HAND_RESTOCK_TARGET = new ThreadLocal<>();
+    private static final SlotRule DEFAULT_SLOT_RULE = new SlotRule(Set.of(QuickSlotLockAction.AUTO_ELYTRA), Set.of(), true);
     private static final Map<SlotKey, SlotRule> SLOT_RULES = new HashMap<>();
     private static QuickSlotLockPanel slotLockPanel;
     private static final Set<Integer> EDITOR_PRESSED_BUTTONS = new HashSet<>();
@@ -339,14 +340,12 @@ public final class QuickContainerLock implements ClientModInitializer {
             }
             int index = playerSlot ? effective.getIndex() : getContainerSlotLockIndex(handler, effective);
             SlotKey slotKey = new SlotKey(key, index);
-            SlotRule stored = SLOT_RULES.get(slotKey);
+            SlotRule stored = SLOT_RULES.getOrDefault(slotKey, DEFAULT_SLOT_RULE);
             EnumSet<QuickSlotLockAction> allowed = EnumSet.noneOf(QuickSlotLockAction.class);
             EnumSet<QuickSlotLockAction> contents = EnumSet.noneOf(QuickSlotLockAction.class);
-            if (stored != null) {
-                allowed.addAll(stored.allowed());
-                contents.addAll(stored.contentsAllowed());
-            }
-            boolean inheritManual = stored == null || stored.inheritManual();
+            allowed.addAll(stored.allowed());
+            contents.addAll(stored.contentsAllowed());
+            boolean inheritManual = stored.inheritManual();
             boolean initiallyAllowed = inheritManual ? QuickCraftConfigs.areManualLockedSlotInteractionsAllowed()
                     : allowed.contains(QuickSlotLockAction.MANUAL);
             if (initiallyAllowed) {
@@ -1117,7 +1116,7 @@ public final class QuickContainerLock implements ClientModInitializer {
     }
 
     private static void setDefaultRule(String key, int index) {
-        SLOT_RULES.putIfAbsent(new SlotKey(key, index), new SlotRule(Set.of(), Set.of(), true));
+        SLOT_RULES.putIfAbsent(new SlotKey(key, index), DEFAULT_SLOT_RULE);
     }
 
     private static boolean isLockableSlot(HandledScreen<?> screen, Slot slot) {

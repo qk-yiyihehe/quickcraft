@@ -132,6 +132,8 @@ final class QuickSlotLockPanel {
     }
 
     void render(GuiGraphicsExtractor graphics) {
+        // 槽内物品在前一层，原版光标物品和提示框会各自开启后续层。
+        graphics.nextStratum();
         int left = left();
         int top = top();
         int right = left + width();

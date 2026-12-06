@@ -131,6 +131,10 @@ final class QuickSlotLockPanel {
     }
 
     void render(DrawContext graphics) {
+        QuickContainerLockAccess.renderPanel(graphics, () -> renderContents(graphics));
+    }
+
+    private void renderContents(DrawContext graphics) {
         int left = left();
         int top = top();
         int right = left + width();

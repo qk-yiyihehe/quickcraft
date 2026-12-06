@@ -41,6 +41,12 @@ public final class QuickContainerLockAccess {
         );
     }
 
+    static void renderPanel(DrawContext context, Runnable drawPanel) {
+        // 槽内物品在前一层，原版光标物品和提示框会各自开启后续层。
+        context.createNewRootLayer();
+        drawPanel.run();
+    }
+
     static void drawPanelSprite(DrawContext context, Identifier sprite, int x, int y, int width, int height) {
         context.drawGuiTexture(RenderPipelines.GUI_TEXTURED, sprite, x, y, width, height);
     }
