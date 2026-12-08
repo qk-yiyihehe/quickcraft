@@ -40,6 +40,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import static com.yiyihehe.quickcraft.portablestorage.QuickPortableStorageTransfer.*;
@@ -61,6 +62,7 @@ public final class QuickPortableStoragePanel {
     private static final int SELECTED = 0xC7355059;
     private static final int DIVIDER = 0x577D929F;
     private static final int ACCENT = 0xECABE3DD;
+    private static final Identifier TOOLTIP_STYLE = Identifier.fromNamespaceAndPath("quickcraft", "portable_storage");
     private static final Identifier BUTTON_ICON = Identifier.fromNamespaceAndPath(
             "quickcraft",
             "textures/gui/workbench_shulker_mode.png"
@@ -360,7 +362,7 @@ public final class QuickPortableStoragePanel {
             if (hovered && screen.getMenu().getCarried().isEmpty()) {
                 List<Component> tooltip = new ArrayList<>(Screen.getTooltipFromItem(client, stack));
                 tooltip.add(label("count", count));
-                graphics.setTooltipForNextFrame(client.font, tooltip, java.util.Optional.empty(), mouseX, mouseY);
+                graphics.setTooltipForNextFrame(client.font, tooltip, Optional.empty(), mouseX, mouseY, TOOLTIP_STYLE);
             }
         }
         if (amounts.isEmpty()) {
@@ -412,7 +414,7 @@ public final class QuickPortableStoragePanel {
 
     private void tooltip(GuiGraphicsExtractor graphics, Component text) {
         if (screen.getMenu().getCarried().isEmpty()) {
-            graphics.setTooltipForNextFrame(Minecraft.getInstance().font, text, mouseX, mouseY);
+            graphics.setTooltipForNextFrame(Minecraft.getInstance().font, text, mouseX, mouseY, TOOLTIP_STYLE);
         }
     }
 

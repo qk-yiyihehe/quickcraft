@@ -362,7 +362,7 @@ public final class QuickPortableStoragePanel {
             if (hovered && screen.getScreenHandler().getCursorStack().isEmpty()) {
                 List<Text> tooltip = new ArrayList<>(Screen.getTooltipFromItem(client, stack));
                 tooltip.add(label("count", count));
-                graphics.drawTooltip(client.textRenderer, tooltip, java.util.Optional.empty(), mouseX, mouseY);
+                QuickPortableStorageTooltip.draw(graphics, client.textRenderer, tooltip, mouseX, mouseY);
             }
         }
         if (amounts.isEmpty()) {
@@ -414,7 +414,9 @@ public final class QuickPortableStoragePanel {
 
     private void tooltip(DrawContext graphics, Text text) {
         if (screen.getScreenHandler().getCursorStack().isEmpty()) {
-            graphics.drawTooltip(MinecraftClient.getInstance().textRenderer, text, mouseX, mouseY);
+            QuickPortableStorageTooltip.draw(
+                    graphics, MinecraftClient.getInstance().textRenderer, List.of(text), mouseX, mouseY
+            );
         }
     }
 
