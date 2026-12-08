@@ -814,7 +814,7 @@ public final class QuickLitematicaContainerVerification implements VerifierExten
             BlockEntity expectedBlockEntity,
             ExpectedContainer expectedContainer
     ) {
-        if (QuickLitematicaContainerVerifier.hasUnreadableExpectedInventory(
+        if (expectedContainer == null && QuickLitematicaContainerVerifier.hasUnreadableExpectedInventory(
                 pos,
                 this.host.quickcraft$verificationSchematicPlacement()
         )) {

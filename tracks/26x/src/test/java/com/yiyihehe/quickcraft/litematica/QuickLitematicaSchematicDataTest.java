@@ -83,11 +83,15 @@ class QuickLitematicaSchematicDataTest {
 
     @Test
     void missingBlockEntityIdUsesItsBlockTypeAndPreservesInput() {
+        var lookup = net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(
+                net.minecraft.core.registries.BuiltInRegistries.REGISTRY
+        );
         CompoundTag original = new CompoundTag();
         CompoundTag prepared = QuickLitematicaSchematicData.prepareBlockEntity(
                 original,
                 net.minecraft.world.level.block.Blocks.HOPPER.defaultBlockState(),
-                net.minecraft.core.BlockPos.ZERO
+                net.minecraft.core.BlockPos.ZERO,
+                lookup
         );
         assertThat(QuickLitematicaContainerMaterialsAccess.readString(prepared, "id")).isEqualTo("minecraft:hopper");
         assertThat(original.contains("id")).isFalse();
@@ -95,9 +99,54 @@ class QuickLitematicaSchematicDataTest {
                 QuickLitematicaSchematicData.prepareBlockEntity(
                         prepared,
                         net.minecraft.world.level.block.Blocks.HOPPER.defaultBlockState(),
-                        net.minecraft.core.BlockPos.ZERO
+                        net.minecraft.core.BlockPos.ZERO,
+                        lookup
                 )
         ).isSameAs(prepared);
+    }
+
+    @Test
+    void recoversNineSlotContainersFromChestIdWithoutMutatingOrTruncatingInventory() {
+        var lookup = net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(
+                net.minecraft.core.registries.BuiltInRegistries.REGISTRY
+        );
+        var pos = net.minecraft.core.BlockPos.ZERO;
+        CompoundTag item = new CompoundTag();
+        item.putString("id", "minecraft:lava_bucket");
+        item.putInt("count", 1);
+        item.putByte("Slot", (byte) 0);
+        ListTag items = new ListTag();
+        items.add(item);
+        CompoundTag original = new CompoundTag();
+        original.putString("id", "minecraft:chest");
+        original.put("Items", items);
+
+        var blocks = java.util.Map.of(
+                "minecraft:dispenser",
+                net.minecraft.world.level.block.Blocks.DISPENSER,
+                "minecraft:dropper",
+                net.minecraft.world.level.block.Blocks.DROPPER
+        );
+        for (var entry : blocks.entrySet()) {
+            var state = entry.getValue().defaultBlockState();
+            var prepared = QuickLitematicaSchematicData.prepareBlockEntity(original, state, pos, lookup);
+            assertThat(QuickLitematicaContainerMaterialsAccess.readString(prepared, "id")).isEqualTo(entry.getKey());
+            assertThat(prepared.get("Items")).isEqualTo(items);
+            var entity = net.minecraft.world.level.block.entity.BlockEntity.loadStatic(pos, state, prepared, lookup);
+            assertThat(entity).isInstanceOf(net.minecraft.world.Container.class);
+            var inventory = (net.minecraft.world.Container) entity;
+            assertThat(inventory.getContainerSize()).isEqualTo(9);
+            assertThat(inventory.getItem(0).is(Items.LAVA_BUCKET)).isTrue();
+        }
+        assertThat(QuickLitematicaContainerMaterialsAccess.readString(original, "id")).isEqualTo("minecraft:chest");
+
+        item.putByte("Slot", (byte) 9);
+        assertThat(QuickLitematicaSchematicData.prepareBlockEntity(
+                original,
+                net.minecraft.world.level.block.Blocks.DISPENSER.defaultBlockState(),
+                pos,
+                lookup
+        )).isNull();
     }
 
     @Test

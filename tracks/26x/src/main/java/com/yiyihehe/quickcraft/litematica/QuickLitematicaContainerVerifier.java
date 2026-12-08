@@ -618,10 +618,12 @@ public final class QuickLitematicaContainerVerifier {
             return false;
         }
         CompoundTag nbt = QuickLitematicaDataCompat.toVanillaNbt(data);
-        return nbt.contains("Items") && QuickLitematicaContainerMaterials.readItems(
-                nbt,
-                client.level.registryAccess()
-        ) == null;
+        if (nbt == null || !nbt.contains("Items")) {
+            return false;
+        }
+        var lookup = client.level.registryAccess();
+        var prepared = QuickLitematicaSchematicData.prepareBlockEntity(nbt, local.rawState(), local.pos(), lookup);
+        return prepared == null || QuickLitematicaContainerMaterials.readItems(prepared, lookup) == null;
     }
 
     private static ExpectedContainer getExpectedContainerInternal(
@@ -655,7 +657,15 @@ public final class QuickLitematicaContainerVerifier {
             return null;
         }
 
-        nbt = QuickLitematicaSchematicData.prepareBlockEntity(nbt, placementPos.rawState(), placementPos.pos());
+        nbt = QuickLitematicaSchematicData.prepareBlockEntity(
+                nbt,
+                placementPos.rawState(),
+                placementPos.pos(),
+                clientWorld.registryAccess()
+        );
+        if (nbt == null) {
+            return null;
+        }
 
         if (nbt.contains("Items") && QuickLitematicaContainerMaterials.readItems(
                 nbt,

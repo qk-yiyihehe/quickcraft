@@ -135,7 +135,10 @@ public final class QuickLitematicaContainerHighlight {
             }
             BlockPos localPos = entry.getKey();
             BlockState state = blocks.get(localPos.getX(), localPos.getY(), localPos.getZ());
-            nbt = QuickLitematicaSchematicData.prepareBlockEntity(nbt, state, localPos);
+            nbt = QuickLitematicaSchematicData.prepareBlockEntity(nbt, state, localPos, world.getRegistryManager());
+            if (nbt == null) {
+                continue;
+            }
             if (nbt.contains("Items") && QuickLitematicaContainerMaterials.readItems(
                     nbt,
                     world.getRegistryManager()

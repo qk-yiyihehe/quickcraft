@@ -1,6 +1,8 @@
 package com.yiyihehe.quickcraft.litematica;
 
 import com.mojang.serialization.Dynamic;
+import net.minecraft.world.Container;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -89,23 +91,44 @@ public final class QuickLitematicaSchematicData {
         return input;
     }
 
-    // 旧原理图可省略 id；从实际方块类型恢复，不能把所有库存猜成箱子，也不能覆盖已存在的类型。
-    static CompoundTag prepareBlockEntity(CompoundTag input, BlockState state, BlockPos pos) {
+    // 旧原理图可能缺少 id，也可能保留了替换前的方块实体类型。
+    static CompoundTag prepareBlockEntity(
+            CompoundTag input,
+            BlockState state,
+            BlockPos pos,
+            HolderLookup.Provider registryLookup
+    ) {
         CompoundTag nbt = (CompoundTag) repair(input, LAST_LEGACY_ITEM_VERSION);
-        if (!QuickLitematicaContainerMaterialsAccess.readString(nbt, "id").isEmpty() || !(state
-                .getBlock() instanceof EntityBlock provider)) {
-            return nbt;
+        String storedId = QuickLitematicaContainerMaterialsAccess.readString(nbt, "id");
+        if (!storedId.isEmpty()) {
+            var id = Identifier.tryParse(storedId);
+            var type = id == null ? null : BuiltInRegistries.BLOCK_ENTITY_TYPE.getOptional(id).orElse(null);
+            if (type == null || type.isValid(state)) {
+                return nbt;
+            }
+        }
+        if (!(state.getBlock() instanceof EntityBlock provider)) {
+            return null;
         }
         var entity = provider.newBlockEntity(pos, state);
         if (entity == null) {
-            return nbt;
+            return null;
         }
-        var id = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(entity.getType());
-        if (id == null) {
+        // 改换类型前核对完整库存，避免原版加载时静默丢弃越界槽位。
+        if (nbt.contains("Items") && (!(entity instanceof Container inventory)
+                || QuickLitematicaContainerInventory.getNbtInventoryPreservingComponents(
+                        nbt,
+                        inventory.getContainerSize(),
+                        registryLookup
+                ) == null)) {
+            return null;
+        }
+        var actualId = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(entity.getType());
+        if (actualId == null) {
             return nbt;
         }
         CompoundTag prepared = nbt.copy();
-        prepared.putString("id", id.toString());
+        prepared.putString("id", actualId.toString());
         return prepared;
     }
 

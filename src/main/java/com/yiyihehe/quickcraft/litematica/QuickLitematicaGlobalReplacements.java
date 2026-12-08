@@ -309,7 +309,18 @@ public final class QuickLitematicaGlobalReplacements {
         if (nbt == null) {
             return null;
         }
-        return BlockEntity.createFromNbt(worldPos, location.state, nbt.copy(), world.getRegistryManager());
+        var prepared = QuickLitematicaSchematicData.prepareBlockEntity(
+                nbt,
+                location.state,
+                worldPos,
+                world.getRegistryManager()
+        );
+        return prepared == null ? null : BlockEntity.createFromNbt(
+                worldPos,
+                location.state,
+                prepared.copy(),
+                world.getRegistryManager()
+        );
     }
 
     public static void restoreSavedEntityItems(

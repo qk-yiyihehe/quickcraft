@@ -229,7 +229,10 @@ public final class QuickLitematicaContainerHighlight {
             CompoundTag nbt = QuickLitematicaDataCompat.toVanillaNbt(entry.getValue());
             BlockPos localPos = entry.getKey();
             BlockState state = region.blocks().get(localPos.getX(), localPos.getY(), localPos.getZ());
-            nbt = QuickLitematicaSchematicData.prepareBlockEntity(nbt, state, localPos);
+            nbt = QuickLitematicaSchematicData.prepareBlockEntity(nbt, state, localPos, world.registryAccess());
+            if (nbt == null) {
+                return;
+            }
             if (nbt.contains("Items") && QuickLitematicaContainerMaterials.readItems(
                     nbt,
                     world.registryAccess()
