@@ -3,7 +3,6 @@ package com.yiyihehe.quickcraft.portablestorage;
 import com.yiyihehe.quickcraft.QuickContainerLock;
 import com.yiyihehe.quickcraft.QuickSlotLockAction;
 
-import com.yiyihehe.quickcraft.QuickCraftKeyBindings;
 import com.yiyihehe.quickcraft.compat.QuickShulkerConnection;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.sort.QuickCrossBoxSortInventory;
@@ -42,8 +41,6 @@ public final class QuickShulkerRestockFallback {
     private static ClientWorld world;
     private static int selected = -1;
     private static long tickNumber;
-    private static boolean wasUsing;
-    private static boolean usedThisTick;
 
     private QuickShulkerRestockFallback() {}
 
@@ -56,10 +53,31 @@ public final class QuickShulkerRestockFallback {
     }
 
     public static void itemUseStarted(MinecraftClient client) {
-        if (enabled() && client.player != null) {
+        ClientPlayerEntity player = client.player;
+        if (enabled() && player != null) {
             bind(client);
-            usedThisTick = true;
+            updateSelectedSlot(player);
+            main.recordUse(player.getMainHandStack());
+            offhand.recordUse(player.getOffHandStack());
         }
+    }
+
+    public static void mainHandDropped() {
+        main.clear();
+    }
+
+    public static void handsSwapRequested() {
+        main.clear();
+        offhand.clear();
+    }
+
+    private static int updateSelectedSlot(ClientPlayerEntity player) {
+        int slot = selectedSlot(player);
+        if (selected != slot) {
+            selected = slot;
+            main.clear();
+        }
+        return slot;
     }
 
     static void tick(MinecraftClient client) {
@@ -75,20 +93,14 @@ public final class QuickShulkerRestockFallback {
         }
         bind(client);
         tickNumber++;
-        int currentSlot = selectedSlot(player);
-        if (selected != currentSlot) {
-            selected = currentSlot;
-            main.clear();
+        int currentSlot = updateSelectedSlot(player);
+        if (player.isUsingItem()) {
+            // 进食等持续使用结束后，仍需留时间接收服务端的扣减。
+            main.useUntil = tickNumber + CONSUMPTION_TIMEOUT;
+            offhand.useUntil = tickNumber + CONSUMPTION_TIMEOUT;
         }
-        boolean using = usedThisTick || QuickCraftKeyBindings.isVanillaKeyPressed(client.options.useKey)
-                || player.isUsingItem();
-        boolean usedItem = (using || wasUsing)
-                && !QuickCraftKeyBindings.isVanillaKeyPressed(client.options.dropKey)
-                && !QuickCraftKeyBindings.isVanillaKeyPressed(client.options.swapHandsKey);
-        observe(main, player.getMainHandStack(), usedItem);
-        observe(offhand, player.getOffHandStack(), usedItem);
-        wasUsing = using;
-        usedThisTick = false;
+        observe(main, player.getMainHandStack());
+        observe(offhand, player.getOffHandStack());
         if (player.currentScreenHandler == player.playerScreenHandler && !QuickPortableStorageTransfer.isRunning()) {
             if (!submit(main, player, currentSlot, player.getMainHandStack())) {
                 submit(offhand, player, PlayerInventory.OFF_HAND_SLOT, player.getOffHandStack());
@@ -98,28 +110,35 @@ public final class QuickShulkerRestockFallback {
         offhand.previous = player.getOffHandStack().copy();
     }
 
-    private static void observe(HandState state, ItemStack current, boolean using) {
-        ItemStack previous = state.previous;
+    private static void observe(HandState state, ItemStack current) {
         if (!state.consumed.isEmpty()) {
             if (tickNumber > state.consumedUntil || (!current.isEmpty() && (!matches(state.consumed, current) || current
                     .getDamage() < state.consumed.getDamage()))) {
                 state.consumed = ItemStack.EMPTY;
             } else if (current.isEmpty()) {
                 arm(state, state.consumed, current, SPECIAL_GRACE, false);
+                state.beforeUse = ItemStack.EMPTY;
                 state.consumed = ItemStack.EMPTY;
                 return;
             }
         }
-        if (!using || previous.isEmpty()) {
+        ItemStack beforeUse = state.beforeUse;
+        if (beforeUse.isEmpty() || tickNumber > state.useUntil) {
+            state.beforeUse = ItemStack.EMPTY;
             return;
         }
-        if (isRemainder(previous, current)) {
-            arm(state, previous, current, SPECIAL_GRACE, false);
-        } else if ((current.isEmpty() && !previous.isOf(Items.TOTEM_OF_UNDYING)) || (ItemStack
-                .areItemsAndComponentsEqual(current, previous) && current.getCount() < previous.getCount() && current
-                        .getCount() <= THRESHOLD)) {
-            arm(state, previous, current, RESTOCK_GRACE, false);
+        boolean sameItem = ItemStack.areItemsAndComponentsEqual(beforeUse, current);
+        if (sameItem && current.getCount() == beforeUse.getCount()) {
+            return;
         }
+        boolean decreased = sameItem && current.getCount() < beforeUse.getCount();
+        if (isRemainder(beforeUse, current)) {
+            arm(state, beforeUse, current, SPECIAL_GRACE, false);
+        } else if ((current.isEmpty() && !beforeUse.isOf(Items.TOTEM_OF_UNDYING))
+                || (decreased && current.getCount() <= THRESHOLD)) {
+            arm(state, beforeUse, current, RESTOCK_GRACE, false);
+        }
+        state.beforeUse = decreased ? current.copy() : ItemStack.EMPTY;
     }
 
     private static void arm(HandState state, ItemStack template, ItemStack current, int grace, boolean tweakerooTried) {
@@ -341,20 +360,34 @@ public final class QuickShulkerRestockFallback {
         main.clear();
         offhand.clear();
         tickNumber = 0;
-        wasUsing = false;
-        usedThisTick = false;
     }
 
     private static final class HandState {
         ItemStack previous = ItemStack.EMPTY;
+        ItemStack beforeUse = ItemStack.EMPTY;
+        long useUntil;
         Candidate armed;
         Attempt attempt;
         long waitStarted = -1;
         ItemStack consumed = ItemStack.EMPTY;
         long consumedUntil;
 
+        void recordUse(ItemStack current) {
+            if (current.isEmpty()) {
+                return;
+            }
+            // 同一刻可能多次右键，保留首次扣减前的数量。
+            if (tickNumber > useUntil || !ItemStack.areItemsAndComponentsEqual(beforeUse, current)
+                    || current.getCount() > beforeUse.getCount()) {
+                beforeUse = current.copy();
+            }
+            useUntil = tickNumber + CONSUMPTION_TIMEOUT;
+        }
+
         void clear() {
             previous = ItemStack.EMPTY;
+            beforeUse = ItemStack.EMPTY;
+            useUntil = 0;
             armed = null;
             attempt = null;
             waitStarted = -1;

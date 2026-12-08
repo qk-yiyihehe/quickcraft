@@ -42,8 +42,6 @@ public final class QuickShulkerRestockFallback {
     private static ClientLevel world;
     private static int selected = -1;
     private static long tickNumber;
-    private static boolean wasUsing;
-    private static boolean usedThisTick;
 
     private QuickShulkerRestockFallback() {}
 
@@ -56,10 +54,31 @@ public final class QuickShulkerRestockFallback {
     }
 
     public static void itemUseStarted(Minecraft client) {
-        if (enabled() && client.player != null) {
+        LocalPlayer player = client.player;
+        if (enabled() && player != null) {
             bind(client);
-            usedThisTick = true;
+            updateSelectedSlot(player);
+            main.recordUse(player.getMainHandItem());
+            offhand.recordUse(player.getOffhandItem());
         }
+    }
+
+    public static void mainHandDropped() {
+        main.clear();
+    }
+
+    public static void handsSwapRequested() {
+        main.clear();
+        offhand.clear();
+    }
+
+    private static int updateSelectedSlot(LocalPlayer player) {
+        int slot = selectedSlot(player);
+        if (selected != slot) {
+            selected = slot;
+            main.clear();
+        }
+        return slot;
     }
 
     static void tick(Minecraft client) {
@@ -75,18 +94,14 @@ public final class QuickShulkerRestockFallback {
         }
         bind(client);
         tickNumber++;
-        int currentSlot = selectedSlot(player);
-        if (selected != currentSlot) {
-            selected = currentSlot;
-            main.clear();
+        int currentSlot = updateSelectedSlot(player);
+        if (player.isUsingItem()) {
+            // 进食等持续使用结束后，仍需留时间接收服务端的扣减。
+            main.useUntil = tickNumber + CONSUMPTION_TIMEOUT;
+            offhand.useUntil = tickNumber + CONSUMPTION_TIMEOUT;
         }
-        boolean using = usedThisTick || client.options.keyUse.isDown() || player.isUsingItem();
-        boolean usedItem = (using || wasUsing) && !client.options.keyDrop.isDown() && !client.options.keySwapOffhand
-                .isDown();
-        observe(main, player.getMainHandItem(), usedItem);
-        observe(offhand, player.getOffhandItem(), usedItem);
-        wasUsing = using;
-        usedThisTick = false;
+        observe(main, player.getMainHandItem());
+        observe(offhand, player.getOffhandItem());
         if (player.containerMenu == player.inventoryMenu && !QuickPortableStorageTransfer.isRunning()) {
             if (!submit(main, player, currentSlot, player.getMainHandItem())) {
                 submit(offhand, player, Inventory.SLOT_OFFHAND, player.getOffhandItem());
@@ -96,29 +111,35 @@ public final class QuickShulkerRestockFallback {
         offhand.previous = player.getOffhandItem().copy();
     }
 
-    private static void observe(HandState state, ItemStack current, boolean using) {
-        ItemStack previous = state.previous;
+    private static void observe(HandState state, ItemStack current) {
         if (!state.consumed.isEmpty()) {
             if (tickNumber > state.consumedUntil || (!current.isEmpty() && (!matches(state.consumed, current) || current
                     .getDamageValue() < state.consumed.getDamageValue()))) {
                 state.consumed = ItemStack.EMPTY;
             } else if (current.isEmpty()) {
                 arm(state, state.consumed, current, SPECIAL_GRACE, false);
+                state.beforeUse = ItemStack.EMPTY;
                 state.consumed = ItemStack.EMPTY;
                 return;
             }
         }
-        if (!using || previous.isEmpty()) {
+        ItemStack beforeUse = state.beforeUse;
+        if (beforeUse.isEmpty() || tickNumber > state.useUntil) {
+            state.beforeUse = ItemStack.EMPTY;
             return;
         }
-        if (isRemainder(previous, current)) {
-            arm(state, previous, current, SPECIAL_GRACE, false);
-        } else if ((current.isEmpty() && !previous.is(Items.TOTEM_OF_UNDYING)) || (ItemStack.isSameItemSameComponents(
-                current,
-                previous
-        ) && current.getCount() < previous.getCount() && current.getCount() <= THRESHOLD)) {
-            arm(state, previous, current, RESTOCK_GRACE, false);
+        boolean sameItem = ItemStack.isSameItemSameComponents(beforeUse, current);
+        if (sameItem && current.getCount() == beforeUse.getCount()) {
+            return;
         }
+        boolean decreased = sameItem && current.getCount() < beforeUse.getCount();
+        if (isRemainder(beforeUse, current)) {
+            arm(state, beforeUse, current, SPECIAL_GRACE, false);
+        } else if ((current.isEmpty() && !beforeUse.is(Items.TOTEM_OF_UNDYING))
+                || (decreased && current.getCount() <= THRESHOLD)) {
+            arm(state, beforeUse, current, RESTOCK_GRACE, false);
+        }
+        state.beforeUse = decreased ? current.copy() : ItemStack.EMPTY;
     }
 
     private static void arm(HandState state, ItemStack template, ItemStack current, int grace, boolean tweakerooTried) {
@@ -344,20 +365,34 @@ public final class QuickShulkerRestockFallback {
         main.clear();
         offhand.clear();
         tickNumber = 0;
-        wasUsing = false;
-        usedThisTick = false;
     }
 
     private static final class HandState {
         ItemStack previous = ItemStack.EMPTY;
+        ItemStack beforeUse = ItemStack.EMPTY;
+        long useUntil;
         Candidate armed;
         Attempt attempt;
         long waitStarted = -1;
         ItemStack consumed = ItemStack.EMPTY;
         long consumedUntil;
 
+        void recordUse(ItemStack current) {
+            if (current.isEmpty()) {
+                return;
+            }
+            // 同一刻可能多次右键，保留首次扣减前的数量。
+            if (tickNumber > useUntil || !ItemStack.isSameItemSameComponents(beforeUse, current)
+                    || current.getCount() > beforeUse.getCount()) {
+                beforeUse = current.copy();
+            }
+            useUntil = tickNumber + CONSUMPTION_TIMEOUT;
+        }
+
         void clear() {
             previous = ItemStack.EMPTY;
+            beforeUse = ItemStack.EMPTY;
+            useUntil = 0;
             armed = null;
             attempt = null;
             waitStarted = -1;

@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.yiyihehe.quickcraft.QuickContainerLock;
 import com.yiyihehe.quickcraft.QuickSlotLockAction;
+import com.yiyihehe.quickcraft.portablestorage.QuickShulkerRestockFallback;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
@@ -30,7 +31,11 @@ public abstract class QuickContainerLockMinecraftClientMixin {
             return false;
         }
 
-        return original.call(player, entireStack);
+        boolean dropped = original.call(player, entireStack);
+        if (dropped) {
+            QuickShulkerRestockFallback.mainHandDropped();
+        }
+        return dropped;
     }
 
     @WrapOperation(
@@ -44,11 +49,13 @@ public abstract class QuickContainerLockMinecraftClientMixin {
             Operation<Void> original
     ) {
         LocalPlayer player = Minecraft.getInstance().player;
-        if (player != null
-                && packet instanceof ServerboundPlayerActionPacket action
-                && action.getAction() == ServerboundPlayerActionPacket.Action.SWAP_ITEM_WITH_OFFHAND
-                && QuickContainerLock.blocksHotbarInput(player.getInventory().getSelectedSlot(), QuickSlotLockAction.MANUAL)) {
-            return;
+        if (player != null && packet instanceof ServerboundPlayerActionPacket action
+                && action.getAction() == ServerboundPlayerActionPacket.Action.SWAP_ITEM_WITH_OFFHAND) {
+            if (QuickContainerLock.blocksHotbarInput(
+                    player.getInventory().getSelectedSlot(), QuickSlotLockAction.MANUAL)) {
+                return;
+            }
+            QuickShulkerRestockFallback.handsSwapRequested();
         }
         original.call(connection, packet);
     }
