@@ -557,6 +557,10 @@ public final class QuickCraftConfigs implements IConfigHandler {
         public static final ConfigBoolean FREE_CAMERA_EASY_PLACE = new ConfigBoolean("freeCameraEasyPlace", true).apply(
                 CONTAINER_TRANSLATION_PREFIX
         );
+        public static final ConfigBoolean EASY_PLACE_ENTITIES_FROM_FREE_CAMERA = new ConfigBoolean(
+                "easyPlaceEntitiesFromFreeCamera",
+                true
+        ).apply(CONTAINER_TRANSLATION_PREFIX);
         public static final ConfigStringList BEACON_EFFECT_ORDER = new ConfigStringList(
                 "beaconEffectOrder",
                 ImmutableList.of("急迫2", "力量2", "生命恢复2", "跳跃提升2", "迅捷2", "抗性提升2")
@@ -604,6 +608,7 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 FREE_CAMERA_BLOCK_INTERACTIONS,
                 FREE_CAMERA_ENTITY_INTERACTIONS,
                 FREE_CAMERA_EASY_PLACE,
+                EASY_PLACE_ENTITIES_FROM_FREE_CAMERA,
                 ENABLE_QUICK_BEACON,
                 BEACON_EFFECT_ORDER
         );
@@ -1607,6 +1612,10 @@ public final class QuickCraftConfigs implements IConfigHandler {
 
     public static boolean isFreeCameraEasyPlaceEnabled() {
         return ContainerTools.FREE_CAMERA_EASY_PLACE.getBooleanValue();
+    }
+
+    public static boolean isEasyPlaceEntitiesFromFreeCameraEnabled() {
+        return ContainerTools.EASY_PLACE_ENTITIES_FROM_FREE_CAMERA.getBooleanValue();
     }
 
     public static List<String> getBeaconEffectOrderStrings() {

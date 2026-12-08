@@ -92,6 +92,16 @@ public final class QuickFreeCameraInteractions {
         return camera != null ? camera : originalEntity;
     }
 
+    public static Entity getEntityPlacementTraceEntity(Minecraft client, Entity player) {
+        if (QuickCraftConfigs.isEasyPlaceEntitiesFromFreeCameraEnabled() && shouldOverrideCrosshair(client)) {
+            Entity camera = client.getCameraEntity();
+            if (camera != null) {
+                return camera;
+            }
+        }
+        return player;
+    }
+
     public static HitResult filterCrosshairTarget(Minecraft client, Entity camera, HitResult target) {
         if (target instanceof BlockHitResult && !QuickCraftConfigs.areFreeCameraBlockInteractionsEnabled()) {
             return createMiss(camera, target.getLocation());

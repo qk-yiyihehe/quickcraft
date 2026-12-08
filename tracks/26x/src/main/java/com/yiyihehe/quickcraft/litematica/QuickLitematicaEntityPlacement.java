@@ -1,6 +1,7 @@
 package com.yiyihehe.quickcraft.litematica;
 
 import com.yiyihehe.quickcraft.QuickClientScreenAccess;
+import com.yiyihehe.quickcraft.QuickFreeCameraInteractions;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import fi.dy.masa.litematica.data.DataManager;
 import fi.dy.masa.litematica.schematic.LitematicaSchematic;
@@ -498,8 +499,9 @@ public final class QuickLitematicaEntityPlacement {
             return List.of();
         }
         double reach = currentReach(client);
-        Vec3 start = client.player.getEyePosition(1.0F);
-        Vec3 end = start.add(client.player.getViewVector(1.0F).scale(reach));
+        Entity view = QuickFreeCameraInteractions.getEntityPlacementTraceEntity(client, client.player);
+        Vec3 start = view.getEyePosition(1.0F);
+        Vec3 end = start.add(view.getViewVector(1.0F).scale(reach));
         return collectCandidates(client, start, end).stream().sorted(
                 Comparator.comparingDouble(candidate -> candidate.position.distanceToSqr(start))
         ).limit(MAX_SELECTOR_CANDIDATES).toList();

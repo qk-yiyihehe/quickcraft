@@ -202,7 +202,8 @@ public class QuickCraftConfigScreen extends GuiConfigsBase {
         FREE_CAMERA_ENHANCEMENT(QuickCraftConfigs.ContainerTools.ENABLE_FREE_CAMERA_ENHANCEMENT,
                 QuickCraftConfigs.ContainerTools.FREE_CAMERA_BLOCK_INTERACTIONS,
                 QuickCraftConfigs.ContainerTools.FREE_CAMERA_ENTITY_INTERACTIONS,
-                QuickCraftConfigs.ContainerTools.FREE_CAMERA_EASY_PLACE), SLOT_LOCK(
+                QuickCraftConfigs.ContainerTools.FREE_CAMERA_EASY_PLACE,
+                QuickCraftConfigs.ContainerTools.EASY_PLACE_ENTITIES_FROM_FREE_CAMERA), SLOT_LOCK(
                         QuickCraftConfigs.ContainerTools.SHOW_SLOT_LOCK_OVERLAY,
                         QuickCraftConfigs.ContainerTools.ALLOW_MANUAL_LOCKED_SLOT_INTERACTION), CONTAINER_FILL_STATUS(
                                 QuickCraftConfigs.ContainerTools.SHOW_CONTAINER_FILL_STATUS_OUTLINES,
