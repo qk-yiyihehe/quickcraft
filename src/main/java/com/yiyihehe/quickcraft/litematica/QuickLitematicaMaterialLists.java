@@ -51,14 +51,13 @@ public final class QuickLitematicaMaterialLists {
         }
 
         if (materialList instanceof QuickLitematicaContainerMaterials.ContainerMaterialRequestSource source) {
-            // 两类材料表都返回总需求，玩家库存统一由收集计划扣除；容器材料表只额外应用替换规则。
             requests.addAll(source.quickcraft$getReplacementMaterialRequests());
             return;
         }
 
         for (MaterialListEntry entry : QuickLitematicaProjectionMaterials.hud(materialList, false)) {
-            int total = Math.max(1, materialList.getMultiplier()) * entry.getCountTotal();
-            requests.add(new QuickMaterialCollector.MaterialRequest(entry.getStack().copy(), Math.max(0, total)));
+            int required = QuickLitematicaProjectionMaterials.hudRequiredCount(materialList, entry);
+            requests.add(new QuickMaterialCollector.MaterialRequest(entry.getStack().copy(), Math.max(0, required)));
         }
     }
 

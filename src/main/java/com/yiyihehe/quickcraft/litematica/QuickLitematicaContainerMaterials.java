@@ -2095,7 +2095,7 @@ public final class QuickLitematicaContainerMaterials {
                 requests.add(
                         new QuickMaterialCollector.MaterialRequest(
                                 entry.getStack().copy(),
-                                entry.getCountTotal() * this.getMultiplier()
+                                QuickLitematicaProjectionMaterials.hudRequiredCount(this, entry)
                         )
                 );
             }

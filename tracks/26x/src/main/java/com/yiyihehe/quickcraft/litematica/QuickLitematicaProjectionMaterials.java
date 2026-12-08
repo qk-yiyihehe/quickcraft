@@ -784,18 +784,22 @@ public final class QuickLitematicaProjectionMaterials {
         return cached.missingEntries();
     }
 
+    // HUD 和收集器共用扣库存前的需求数，各自按可用库存计算缺口。
+    static int hudRequiredCount(MaterialListBase list, MaterialListEntry entry) {
+        int multiplier = list.getMultiplier();
+        return multiplier == 1 ? entry.getCountMissing() : multiplier * entry.getCountTotal();
+    }
+
     static List<MaterialListEntry> buildMissingEntries(
             MaterialListBase list,
             List<MaterialListEntry> entries,
             Set<String> hidden
     ) {
-        int multiplier = list.getMultiplier();
         List<MaterialListEntry> filtered = new ArrayList<>(
                 entries.stream().filter(
                         entry -> !hidden.contains(new ItemType(entry.getStack(), true, true).toString())
                 ).filter(
-                        entry -> (multiplier == 1 ? entry.getCountMissing()
-                                : multiplier * entry.getCountTotal()) > entry.getCountAvailable()
+                        entry -> hudRequiredCount(list, entry) > entry.getCountAvailable()
                 ).toList()
         );
         filtered.sort(new fi.dy.masa.litematica.materials.MaterialListSorter(list));
@@ -818,10 +822,8 @@ public final class QuickLitematicaProjectionMaterials {
         Set<String> hidden = new HashSet<>(previous);
         hidden.retainAll(present);
         if (refresh) {
-            int multiplier = list.getMultiplier();
             for (MaterialListEntry entry : entries) {
-                int required = multiplier == 1 ? entry.getCountMissing() : multiplier * entry.getCountTotal();
-                if (entry.getCountAvailable() >= required) {
+                if (entry.getCountAvailable() >= hudRequiredCount(list, entry)) {
                     hidden.add(new ItemType(entry.getStack(), true, true).toString());
                 }
             }
