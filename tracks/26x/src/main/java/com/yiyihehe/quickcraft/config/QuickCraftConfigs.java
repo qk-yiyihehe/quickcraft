@@ -52,6 +52,7 @@ public final class QuickCraftConfigs implements IConfigHandler {
     private static final String CONTAINER_TRANSLATION_PREFIX = QuickCraft.MOD_ID + ".config.container_tools";
     private static final String PROJECTION_TRANSLATION_PREFIX = QuickCraft.MOD_ID + ".config.projection_tools";
     private static final String MOD_SUPPORT_TRANSLATION_PREFIX = QuickCraft.MOD_ID + ".config.mod_support";
+    private static final String FIXES_TRANSLATION_PREFIX = QuickCraft.MOD_ID + ".config.fixes";
     private static final String HOTKEY_TRANSLATION_PREFIX = QuickCraft.MOD_ID + ".config.hotkeys";
     private static final String BUTTON_POSITIONS_KEY = "ButtonPositions";
     private static final String MIGRATIONS_KEY = "Migrations";
@@ -977,6 +978,16 @@ public final class QuickCraftConfigs implements IConfigHandler {
         private ModSupport() {}
     }
 
+    public static final class Fixes {
+        public static final ConfigBoolean FIX_LITEMATICA_MATERIAL_LIST_SORT = new ConfigBoolean(
+                "fixLitematicaMaterialListSort",
+                true
+        ).apply(FIXES_TRANSLATION_PREFIX);
+        public static final List<IConfigBase> OPTIONS = List.of(FIX_LITEMATICA_MATERIAL_LIST_SORT);
+
+        private Fixes() {}
+    }
+
     // 调试入口不加入普通设置、热键分类和配置持久化，重启后所有日志恢复关闭。
     public static final class Developer {
         public static final ConfigHotkey OPEN_PANEL = new ConfigHotkey(
@@ -1846,6 +1857,7 @@ public final class QuickCraftConfigs implements IConfigHandler {
         ConfigUtils.readConfigBase(root, "ContainerTools", ContainerTools.OPTIONS);
         ConfigUtils.readConfigBase(root, "ProjectionTools", ProjectionTools.OPTIONS);
         ConfigUtils.readConfigBase(root, "ModSupport", ModSupport.OPTIONS);
+        ConfigUtils.readConfigBase(root, "Fixes", Fixes.OPTIONS);
         ConfigUtils.readConfigBase(root, "Hotkeys", Hotkeys.OPTIONS);
         QuickCraftConfigsAccess.postLoadMigrations();
         readButtonPositions(root);
@@ -1981,6 +1993,7 @@ public final class QuickCraftConfigs implements IConfigHandler {
         ConfigUtils.writeConfigBase(root, "ContainerTools", ContainerTools.OPTIONS);
         ConfigUtils.writeConfigBase(root, "ProjectionTools", ProjectionTools.OPTIONS);
         ConfigUtils.writeConfigBase(root, "ModSupport", ModSupport.OPTIONS);
+        ConfigUtils.writeConfigBase(root, "Fixes", Fixes.OPTIONS);
         ConfigUtils.writeConfigBase(root, "Hotkeys", Hotkeys.OPTIONS);
         writeButtonPositions(root);
         writeMigrations(root);

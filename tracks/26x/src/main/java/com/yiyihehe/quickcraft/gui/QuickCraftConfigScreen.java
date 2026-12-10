@@ -124,7 +124,8 @@ public class QuickCraftConfigScreen extends GuiConfigsBase {
                 "screen.quickcraft.tab.containers", "Container Tools", QuickCraftConfigs.ContainerTools.OPTIONS),
         PROJECTION("screen.quickcraft.tab.projection", "Projection Tools", QuickCraftConfigs.ProjectionTools.OPTIONS),
         MOD_SUPPORT("screen.quickcraft.tab.mod_support", "Mod Support", QuickCraftConfigs.ModSupport.OPTIONS), HOTKEYS(
-                "screen.quickcraft.tab.hotkeys", "Hotkeys", QuickCraftConfigs.Hotkeys.OPTIONS);
+                "screen.quickcraft.tab.hotkeys", "Hotkeys", QuickCraftConfigs.Hotkeys.OPTIONS),
+        FIXES("screen.quickcraft.tab.fixes", "Fixes", QuickCraftConfigs.Fixes.OPTIONS);
 
         private final String translationKey;
         private final String fallback;

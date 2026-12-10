@@ -1,5 +1,7 @@
 package com.yiyihehe.quickcraft.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.litematica.QuickLitematicaMaterialRow;
 import com.yiyihehe.quickcraft.litematica.QuickLitematicaMaterialGui.Context;
 import fi.dy.masa.litematica.gui.widgets.WidgetMaterialListEntry;
@@ -17,6 +19,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class LitematicaWidgetMaterialListEntryMixin {
     @Unique
     private QuickLitematicaMaterialRow quickcraft$row;
+
+    @ModifyReturnValue(method = "getCurrentSortColumn", at = @At("RETURN"))
+    private int quickcraft$cacheSortArrowColumn(int column) {
+        // 缓存排序从「项目」表头选择，排序值本身没有对应的表头列。
+        if (QuickCraftConfigs.Fixes.FIX_LITEMATICA_MATERIAL_LIST_SORT.getBooleanValue()
+                && column > MaterialListBase.SortCriteria.COUNT_AVAILABLE.ordinal()) {
+            return MaterialListBase.SortCriteria.NAME.ordinal();
+        }
+        return column;
+    }
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void quickcraft$create(

@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.mixin;
 
+import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.litematica.QuickLitematicaMaterialIgnores;
 import com.yiyihehe.quickcraft.litematica.QuickLitematicaMaterialLists;
 import fi.dy.masa.litematica.materials.MaterialListBase;
@@ -19,6 +20,16 @@ public abstract class LitematicaMaterialListIgnoresMixin implements QuickLitemat
     @Shadow
     @Final
     protected Set<MaterialListEntry> ignored;
+
+    @Inject(method = "<init>()V", at = @At("RETURN"))
+    private void quickcraft$defaultMaterialListSort(CallbackInfo ci) {
+        MaterialListBase list = (MaterialListBase) (Object) this;
+        // 重选同一列会切换升降序，已经默认按总计排序的版本直接保留原设置。
+        if (QuickCraftConfigs.Fixes.FIX_LITEMATICA_MATERIAL_LIST_SORT.getBooleanValue()
+                && list.getSortCriteria() != MaterialListBase.SortCriteria.COUNT_TOTAL) {
+            list.setSortCriteria(MaterialListBase.SortCriteria.COUNT_TOTAL);
+        }
+    }
 
     @Override
     public Set<MaterialListEntry> quickcraft$getIgnoredMaterials() {
