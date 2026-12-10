@@ -1,10 +1,10 @@
 package com.yiyihehe.quickcraft.litematica;
 
+import com.yiyihehe.quickcraft.QuickGuiAccess;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.IdentityHashMap;
 
 /** 原版 54 格箱子选择器；背包和容器预览均直接复用原版纹理与物品渲染。 */
-final class QuickLitematicaEntityPlacementScreen extends Screen {
+final class QuickLitematicaEntityPlacementScreen extends QuickGuiAccess.ExtractingScreen {
     private static final Identifier CHEST_TEXTURE = Identifier.withDefaultNamespace(
             "textures/gui/container/generic_54.png"
     );
@@ -57,11 +57,11 @@ final class QuickLitematicaEntityPlacementScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractQuickCraft(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         int left = (this.width - PANEL_WIDTH) / 2;
         int top = (this.height - PANEL_HEIGHT) / 2;
         boolean serverAvailable = QuickLitematicaEntityPlacement.isServerAvailable();
-        context.blit(RenderPipelines.GUI_TEXTURED, CHEST_TEXTURE, left, top, 0, 0, PANEL_WIDTH, PANEL_HEIGHT, 256, 256);
+        QuickGuiAccess.blit(context, CHEST_TEXTURE, left, top, 0, 0, PANEL_WIDTH, PANEL_HEIGHT, 256, 256);
         context.centeredText(this.font, this.title, this.width / 2, top + 6, 0xFFFFFFFF);
 
         int noticeY = top - 13;
@@ -212,8 +212,8 @@ final class QuickLitematicaEntityPlacementScreen extends Screen {
         int yBelow = mouseY + 32;
         int y = yBelow + height <= this.height ? yBelow : Math.max(4, mouseY - height - 16);
         if (preview.type() == QuickLitematicaEntityPlacement.ContainerPreviewType.HOPPER) {
-            context.blit(
-                    RenderPipelines.GUI_TEXTURED,
+            QuickGuiAccess.blit(
+                    context,
                     HOPPER_TEXTURE,
                     x,
                     y,
@@ -230,7 +230,7 @@ final class QuickLitematicaEntityPlacementScreen extends Screen {
             }
         } else {
             int rows = preview.size() / 9;
-            context.blit(RenderPipelines.GUI_TEXTURED, CHEST_TEXTURE, x, y, 0, 0, width, rows * 18 + 17, 256, 256);
+            QuickGuiAccess.blit(context, CHEST_TEXTURE, x, y, 0, 0, width, rows * 18 + 17, 256, 256);
             List<ItemStack> stacks = candidate.getStoredStacks(this.minecraft, preview.size());
             for (int slot = 0; slot < stacks.size(); slot++) {
                 drawStack(context, stacks.get(slot), x + 8 + (slot % 9) * SLOT_SIZE, y + 18 + (slot / 9) * SLOT_SIZE);

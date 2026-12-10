@@ -41,20 +41,18 @@ public abstract class LitematicaWidgetSchematicVerificationResultMixin extends
     @Inject(method = "postRenderHovered", at = @At("HEAD"), cancellable = true)
     private void quickcraft$renderInventoryOverlay(
             GuiContext drawContext,
-            int mouseX,
-            int mouseY,
             boolean selected,
             CallbackInfo ci
     ) {
-        if (this.mismatchEntry == null || this.mismatchEntry.blockMismatch == null || !QuickLitematicaContainerVerifier
+        if (this.mismatchEntry == null || QuickLitematicaVerifierAccess.getEntryMismatch(this.mismatchEntry) == null || !QuickLitematicaContainerVerifier
                 .isContainerMismatchType(
-                        QuickLitematicaVerifierAccess.getMismatchType(this.mismatchEntry.blockMismatch)
+                        QuickLitematicaVerifierAccess.getMismatchType(QuickLitematicaVerifierAccess.getEntryMismatch(this.mismatchEntry))
                 )) {
             return;
         }
 
         BlockMismatchExtension extension = QuickLitematicaVerifierAccess.getMismatchExtension(
-                this.mismatchEntry.blockMismatch
+                QuickLitematicaVerifierAccess.getEntryMismatch(this.mismatchEntry)
         );
 
         if (extension == null || extension.quickcraft$getContainerMismatch() == null) {
@@ -63,12 +61,12 @@ public abstract class LitematicaWidgetSchematicVerificationResultMixin extends
 
         QuickLitematicaContainerVerifier.renderInventoryPair(
                 extension.quickcraft$getContainerMismatch(),
-                QuickLitematicaVerifierAccess.getExpectedState(this.mismatchEntry.blockMismatch),
-                QuickLitematicaVerifierAccess.getFoundState(this.mismatchEntry.blockMismatch),
+                QuickLitematicaVerifierAccess.getExpectedState(QuickLitematicaVerifierAccess.getEntryMismatch(this.mismatchEntry)),
+                QuickLitematicaVerifierAccess.getFoundState(QuickLitematicaVerifierAccess.getEntryMismatch(this.mismatchEntry)),
                 extension.quickcraft$getExpectedDisabledSlots(),
                 extension.quickcraft$getFoundDisabledSlots(),
-                mouseX,
-                mouseY,
+                drawContext.mouseX(),
+                drawContext.mouseY(),
                 Minecraft.getInstance(),
                 drawContext
         );

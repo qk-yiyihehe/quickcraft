@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.litematica;
 
+import com.yiyihehe.quickcraft.QuickMalilibGuiAccess;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.malilib.QuickCraftMovableButton;
 import com.yiyihehe.quickcraft.mixin.GuiBaseAccessor;
@@ -52,8 +53,8 @@ public final class QuickLitematicaListPagination {
                 "quickcraft.litematica.pagination.next"
         );
         this.label = new PageLabel();
-        gui.addButton(this.previous, (button, mouse) -> this.move(-1));
-        gui.addButton(this.next, (button, mouse) -> this.move(1));
+        gui.addButton(this.previous, QuickMalilibGuiAccess.action((button, mouse) -> this.move(-1)));
+        gui.addButton(this.next, QuickMalilibGuiAccess.action((button, mouse) -> this.move(1)));
         ((GuiBaseAccessor) gui).quickcraft$getWidgets().add(this.label);
     }
 
@@ -65,7 +66,7 @@ public final class QuickLitematicaListPagination {
         int right = gui.getScreenWidth() - 12;
         int y = gui.getScreenHeight() - 36;
         // 原生验证页右侧保留投影菜单，翻页紧挨其左侧。
-        for (var button : ((GuiBaseAccessor) gui).quickcraft$getButtons()) {
+        for (var button : QuickMalilibGuiAccess.buttons(gui)) {
             if (button.getY() == y && button.getX() + button.getWidth() >= right) {
                 right = Math.min(right, button.getX() - 4);
             }

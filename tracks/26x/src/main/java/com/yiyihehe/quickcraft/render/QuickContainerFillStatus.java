@@ -4,9 +4,8 @@ import com.yiyihehe.quickcraft.QuickClientScreenAccess;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.compat.QuickLargeBarrel;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.AbstractLevelRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -43,10 +42,10 @@ public final class QuickContainerFillStatus {
     public static void initialize() {
         ClientTickEvents.END_CLIENT_TICK.register(QuickContainerFillStatus::onClientTick);
         LevelRenderEvents.BEFORE_GIZMOS.register(QuickContainerFillStatus::renderWorld);
-        HudElementRegistry.attachElementAfter(
+        QuickRenderEventsAccess.attachHudAfter(
                 VanillaHudElements.CROSSHAIR,
                 Identifier.fromNamespaceAndPath("quickcraft", "container_fill_status"),
-                (graphics, tickCounter) -> renderHud(graphics)
+                QuickContainerFillStatus::renderHud
         );
     }
 
@@ -162,7 +161,7 @@ public final class QuickContainerFillStatus {
                 .areContainerFillStatusOutlinesVisible();
     }
 
-    private static void renderWorld(LevelRenderContext context) {
+    private static void renderWorld(AbstractLevelRenderContext context) {
         Minecraft client = Minecraft.getInstance();
         if (!isAvailable(client) || MARKERS.isEmpty()) {
             return;

@@ -3,11 +3,14 @@ package com.yiyihehe.quickcraft;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,8 +29,8 @@ class QuickCraftInputArchitectureTest {
     private static final Path HOTKEY_CALLBACKS = MAIN_JAVA.resolve(
             Path.of("com", "yiyihehe", "quickcraft", "malilib", "QuickCraftHotkeyCallbacks.java")
     );
-    private static final Path SLOT_LOCK_SCREEN_MIXIN = MAIN_JAVA.resolve(
-            Path.of("com", "yiyihehe", "quickcraft", "mixin", "QuickContainerLockScreenMixin.java")
+    private static final Path SLOT_LOCK_SCREEN_MIXIN = Path.of(
+            "com", "yiyihehe", "quickcraft", "mixin", "QuickContainerLockScreenMixin.java"
     );
 
     private static final List<String> DIRECT_INPUT_READS = List.of(
@@ -65,7 +68,13 @@ class QuickCraftInputArchitectureTest {
     @DisplayName("槽位锁只能由可配置热键回调触发")
     void slotLockUsesConfiguredHotkeyCallback() throws IOException {
         String callbacks = Files.readString(HOTKEY_CALLBACKS);
-        String screenMixin = Files.readString(SLOT_LOCK_SCREEN_MIXIN);
+        String sourceRoots = System.getProperty("quickcraft.effectiveSourceRoots", MAIN_JAVA.toString());
+        Path screenMixinPath = Pattern.compile(Pattern.quote(File.pathSeparator)).splitAsStream(sourceRoots)
+                .map(root -> Path.of(root).resolve(SLOT_LOCK_SCREEN_MIXIN))
+                .filter(Files::isRegularFile)
+                .findFirst()
+                .orElseThrow(() -> new NoSuchFileException(SLOT_LOCK_SCREEN_MIXIN.toString()));
+        String screenMixin = Files.readString(screenMixinPath);
 
         assertThat(callbacks).contains("QuickContainerLock.handleSlotLockHotkey(Minecraft.getInstance())");
         assertThat(screenMixin).doesNotContain("handleSlotLockHotkey(").doesNotContain("isAltDown()");

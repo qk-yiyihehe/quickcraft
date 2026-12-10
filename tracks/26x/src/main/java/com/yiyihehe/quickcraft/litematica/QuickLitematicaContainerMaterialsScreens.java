@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.litematica;
 
+import com.yiyihehe.quickcraft.QuickMalilibGuiAccess;
 import com.yiyihehe.quickcraft.malilib.QuickCraftMovableButton;
 import com.mojang.blaze3d.platform.InputConstants;
 import fi.dy.masa.litematica.gui.GuiMainMenu.ButtonListenerChangeMenu;
@@ -284,11 +285,11 @@ final class QuickLitematicaContainerMaterialsScreens {
     }
 
     private static final class ContainerGroupListWidget extends
-            WidgetListBase<ContainerRow, ContainerGroupEntryWidget> {
+            QuickLitematicaMaterialGui.ListWidget<ContainerRow, ContainerGroupEntryWidget> {
         private final ContainerMaterialsScreen gui;
 
         private ContainerGroupListWidget(int x, int y, int width, int height, ContainerMaterialsScreen gui) {
-            super(x, y, width, height, null);
+            super(x, y, width, height);
             this.gui = gui;
             this.browserEntryHeight = HEADER_HEIGHT;
         }
@@ -299,8 +300,8 @@ final class QuickLitematicaContainerMaterialsScreens {
         }
 
         private boolean setSelectionAt(int mouseX, int mouseY, boolean selected) {
-            for (ContainerGroupEntryWidget widget : this.listWidgets) {
-                if (widget.getEntry() != null && widget.isMouseOver(mouseX, mouseY)) {
+            for (var entryWidget : this.materialEntries()) {
+                if (entryWidget instanceof ContainerGroupEntryWidget widget && widget.getEntry() != null && widget.isMouseOver(mouseX, mouseY)) {
                     int slotIndex = widget.getHoveredSlotIndex(mouseX, mouseY);
                     return slotIndex >= 0 && this.gui.setSlotSelected(widget.getEntry().group(), slotIndex, selected);
                 }
@@ -388,7 +389,7 @@ final class QuickLitematicaContainerMaterialsScreens {
                         "quickcraft.litematica.button.ignore_container"
                 );
                 button.placeInRow(x, y, width, height);
-                this.addButton(button, (clickedButton, mouseButton) -> this.gui.ignoreGroup(entry.group()));
+                this.addButton(button, QuickMalilibGuiAccess.action((clickedButton, mouseButton) -> this.gui.ignoreGroup(entry.group())));
             }
         }
 

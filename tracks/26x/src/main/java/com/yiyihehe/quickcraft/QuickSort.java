@@ -5,7 +5,6 @@ import com.yiyihehe.quickcraft.render.QuickCrossBoxSortStatus;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.config.QuickCraftItemAliases;
 import com.yiyihehe.quickcraft.mixin.HandledScreenAccessor;
-import com.yiyihehe.quickcraft.mixin.CreativeInventoryScreenInvoker;
 import com.yiyihehe.quickcraft.mixin.CreativeSlotAccessor;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -1214,7 +1213,8 @@ public class QuickSort implements ClientModInitializer {
         if (getCurrentScreen(client) instanceof CreativeModeInventoryScreen creativeScreen && handler == creativeScreen
                 .getMenu()) {
             Slot slot = slotId >= 0 && slotId < handler.slots.size() ? handler.getSlot(slotId) : null;
-            ((CreativeInventoryScreenInvoker) creativeScreen).quickcraft$invokeOnMouseClick(
+            QuickGuiAccess.clickCreativeSlot(
+                    creativeScreen,
                     slot,
                     slotId,
                     button,

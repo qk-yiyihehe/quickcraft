@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.litematica;
 
+import com.yiyihehe.quickcraft.QuickGuiAccess;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.yiyihehe.quickcraft.QuickClientScreenAccess;
 import net.minecraft.client.Minecraft;
@@ -21,7 +22,7 @@ import java.util.List;
  * Litematica 原理图的全屏 3D 查看、图片导出与文件内预览图编辑界面。
  * 网格、动态实体和缓存生命周期仍由 QuickLitematicaPreview3D.Manager 统一管理。
  */
-public final class QuickLitematicaPreview3DScreen extends Screen {
+public final class QuickLitematicaPreview3DScreen extends QuickGuiAccess.ExtractingScreen {
     private static final int PANEL_WIDTH = 150;
     private static final int MARGIN = 12;
     private static final int BUTTON_HEIGHT = 20;
@@ -316,7 +317,7 @@ public final class QuickLitematicaPreview3DScreen extends Screen {
 
     private void updateColorButtonState() {
         boolean custom = this.background == Background.CUSTOM;
-        this.colorButton.visible = custom;
+        QuickGuiAccess.setVisible(this.colorButton, custom);
         this.colorButton.active = custom;
     }
 
@@ -396,8 +397,8 @@ public final class QuickLitematicaPreview3DScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(context, mouseX, mouseY, delta);
+    public void extractQuickCraft(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+        this.extractVanilla(context, mouseX, mouseY, delta);
         this.manager.renderFullscreen(context, this.viewX, this.viewY, this.viewSize);
         this.updateRecommendedResolution();
         if (!this.snapshotActionInProgress) {
@@ -545,7 +546,7 @@ public final class QuickLitematicaPreview3DScreen extends Screen {
         context.outline(swatchX, swatchY, 12, 12, 0xFFFFFFFF);
     }
 
-    private static final class ColorPickerScreen extends Screen {
+    private static final class ColorPickerScreen extends QuickGuiAccess.ExtractingScreen {
         private final QuickLitematicaPreview3DScreen parent;
         private int dragArea = -1;
         private boolean returningToParent;
@@ -570,8 +571,8 @@ public final class QuickLitematicaPreview3DScreen extends Screen {
         }
 
         @Override
-        public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
-            super.extractRenderState(context, mouseX, mouseY, delta);
+        public void extractQuickCraft(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+            this.extractVanilla(context, mouseX, mouseY, delta);
             context.centeredText(this.font, this.title, this.width / 2, this.pickerY() - 16, 0xFFFFFFFF);
             this.drawPicker(context);
         }
@@ -663,14 +664,14 @@ public final class QuickLitematicaPreview3DScreen extends Screen {
             int colorX = this.pickerX() + COLOR_PICKER_PADDING;
             int colorY = this.pickerY() + COLOR_PICKER_PADDING;
             if (area == 0) {
-                this.parent.customSaturation = Mth.clamp((float) (mouseX - colorX) / (COLOR_AREA_SIZE - 1), 0.0F, 1.0F);
-                this.parent.customBrightness = 1.0F - Mth.clamp(
+                this.parent.customSaturation = Math.clamp((float) (mouseX - colorX) / (COLOR_AREA_SIZE - 1), 0.0F, 1.0F);
+                this.parent.customBrightness = 1.0F - Math.clamp(
                         (float) (mouseY - colorY) / (COLOR_AREA_SIZE - 1),
                         0.0F,
                         1.0F
                 );
             } else {
-                this.parent.customHue = Mth.clamp((float) (mouseY - colorY) / (COLOR_AREA_SIZE - 1), 0.0F, 1.0F);
+                this.parent.customHue = Math.clamp((float) (mouseY - colorY) / (COLOR_AREA_SIZE - 1), 0.0F, 1.0F);
             }
             this.parent.customBackgroundColor = 0xFF000000 | Mth.hsvToRgb(
                     this.parent.customHue,

@@ -107,9 +107,11 @@ dependencies {
 	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 	include(implementation("com.github.Chocohead:Fabric-ASM:v${project.fabric_asm_version}"))
-	implementation "maven.modrinth:malilib:${malilibDependencyVersion}"
-	compileOnly "maven.modrinth:litematica:${litematicaDependencyVersion}"
-	runtimeOnly "maven.modrinth:litematica:${litematicaDependencyVersion}"
+	def malilibModule = project.findProperty('malilib_module') ?: 'maven.modrinth:malilib'
+	def litematicaModule = project.findProperty('litematica_module') ?: 'maven.modrinth:litematica'
+	implementation "${malilibModule}:${malilibDependencyVersion}"
+	compileOnly "${litematicaModule}:${litematicaDependencyVersion}"
+	runtimeOnly "${litematicaModule}:${litematicaDependencyVersion}"
 	compileOnly "com.terraformersmc:modmenu:${project.modmenu_version}"
 	runtimeOnly "com.terraformersmc:modmenu:${project.modmenu_version}"
 	runtimeOnly "me.fallenbreath:conditional-mixin-fabric:${project.conditional_mixin_version}"
@@ -138,6 +140,7 @@ tasks.test {
 	workingDir = layout.buildDirectory.dir('test-runtime').get().asFile
 	doFirst {
 		workingDir.mkdirs()
+		systemProperty 'quickcraft.effectiveSourceRoots', sourceSets.main.java.srcDirs.collect { it.absolutePath }.join(File.pathSeparator)
 		systemProperty 'quickcraft.mainClasses', sourceSets.main.output.classesDirs.files.collect { it.absolutePath }.join(File.pathSeparator)
 		def gameLibraries = new File(workingDir, 'fabric-game-libraries.txt')
 		gameLibraries.setText(classpath.files.collect { it.absolutePath }.join('\n'), 'UTF-8')

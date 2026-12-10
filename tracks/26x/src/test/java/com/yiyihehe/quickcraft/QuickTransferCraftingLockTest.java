@@ -18,8 +18,8 @@ class QuickTransferCraftingLockTest {
     @Test
     void doubleClickCanFillCursorBeforePickingFromLockedStacks() {
         SimpleContainer inventory = new SimpleContainer(2);
-        Slot locked = new Slot(inventory, 0, 0, 0);
-        Slot unlocked = new Slot(inventory, 1, 0, 0);
+        Slot locked = QuickCraftInventoryTestAccess.slot(inventory, 0, 0, 0);
+        Slot unlocked = QuickCraftInventoryTestAccess.slot(inventory, 1, 0, 0);
         locked.set(new ItemStack(Items.OAK_PLANKS, 64));
         unlocked.set(new ItemStack(Items.OAK_PLANKS, 32));
 
@@ -36,11 +36,11 @@ class QuickTransferCraftingLockTest {
     void lockedEmptySlotIsReachedOnlyAfterEarlierDestinationsFill() {
         SimpleContainer inventory = new SimpleContainer(5);
         List<Slot> slots = List.of(
-                new Slot(inventory, 0, 0, 0),
-                new Slot(inventory, 1, 0, 0),
-                new Slot(inventory, 2, 0, 0),
-                new Slot(inventory, 3, 0, 0),
-                new Slot(inventory, 4, 0, 0)
+                QuickCraftInventoryTestAccess.slot(inventory, 0, 0, 0),
+                QuickCraftInventoryTestAccess.slot(inventory, 1, 0, 0),
+                QuickCraftInventoryTestAccess.slot(inventory, 2, 0, 0),
+                QuickCraftInventoryTestAccess.slot(inventory, 3, 0, 0),
+                QuickCraftInventoryTestAccess.slot(inventory, 4, 0, 0)
         );
         ItemStack result = new ItemStack(Items.OAK_PLANKS, 4);
 
@@ -55,7 +55,7 @@ class QuickTransferCraftingLockTest {
     @Test
     void matchingLockedStackIsConsideredBeforeAnEarlierEmptySlot() {
         SimpleContainer inventory = new SimpleContainer(2);
-        List<Slot> slots = List.of(new Slot(inventory, 0, 0, 0), new Slot(inventory, 1, 0, 0));
+        List<Slot> slots = List.of(QuickCraftInventoryTestAccess.slot(inventory, 0, 0, 0), QuickCraftInventoryTestAccess.slot(inventory, 1, 0, 0));
         ItemStack result = new ItemStack(Items.OAK_PLANKS, 4);
         slots.get(0).set(result.copyWithCount(60));
 
@@ -70,7 +70,7 @@ class QuickTransferCraftingLockTest {
 
     @Test
     void onlyEmptySlotsAndPartialStacksOfTheOutputTypeCanReceiveCraftingResults() {
-        Slot slot = new Slot(new SimpleContainer(1), 0, 0, 0);
+        Slot slot = QuickCraftInventoryTestAccess.slot(new SimpleContainer(1), 0, 0, 0);
         ItemStack result = new ItemStack(Items.OAK_PLANKS, 4);
 
         assertThat(QuickTransfer.couldCraftingResultUseSlot(slot, result)).isTrue();
@@ -84,7 +84,7 @@ class QuickTransferCraftingLockTest {
 
     @Test
     void partialStackWithDifferentComponentsStillBlocksBatchMoving() {
-        Slot slot = new Slot(new SimpleContainer(1), 0, 0, 0);
+        Slot slot = QuickCraftInventoryTestAccess.slot(new SimpleContainer(1), 0, 0, 0);
         ItemStack result = new ItemStack(Items.OAK_PLANKS, 4);
         ItemStack reserve = result.copyWithCount(1);
         reserve.set(DataComponents.CUSTOM_NAME, Component.literal("Reserve"));

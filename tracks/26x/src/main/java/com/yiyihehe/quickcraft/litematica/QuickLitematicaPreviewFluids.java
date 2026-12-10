@@ -23,7 +23,7 @@ final class QuickLitematicaPreviewFluids {
         }
         for (Direction side : SIDES) {
             this.neighbor.setWithOffset(pos, side);
-            if (!view.getFluidState(this.neighbor).getType().isSame(fluid)) {
+            if (!QuickLitematicaFluidAccess.isSameFluid(view.getFluidState(this.neighbor), fluid)) {
                 return false;
             }
         }

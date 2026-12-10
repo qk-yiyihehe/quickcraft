@@ -2,6 +2,7 @@ package com.yiyihehe.quickcraft.crafting;
 
 import com.yiyihehe.quickcraft.QuickClientScreenAccess;
 import com.yiyihehe.quickcraft.QuickContainerLock;
+import com.yiyihehe.quickcraft.QuickSlotLockAction;
 import com.yiyihehe.quickcraft.QuickCraftKeyBindings;
 import com.yiyihehe.quickcraft.QuickCraftMinecraftTestBootstrap;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
@@ -255,6 +256,12 @@ class QuickCraftStonecutterTailDropTest {
                 configs.when(QuickCraftConfigs::getCraftsPerSecond).thenReturn(rate);
                 locks.when(() -> QuickContainerLock.isLockedSlot(any(AbstractContainerMenu.class), anyInt()))
                         .thenReturn(false);
+                locks.when(() -> QuickContainerLock.runForAction(
+                        eq(QuickSlotLockAction.STONECUTTER), any(Runnable.class)
+                )).thenAnswer(call -> {
+                    call.getArgument(1, Runnable.class).run();
+                    return null;
+                });
                 keys.when(() -> QuickCraftKeyBindings.isHotkeyDown(any())).thenAnswer(ignored -> rapidHeld);
                 screens.when(() -> QuickClientScreenAccess.currentScreen(client)).thenReturn(screen);
                 Method pump = QuickCraftStonecutter.class.getDeclaredMethod(entry, Minecraft.class);

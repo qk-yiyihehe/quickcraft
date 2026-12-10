@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.mixin;
 
+import com.yiyihehe.quickcraft.QuickMalilibGuiAccess;
 import com.yiyihehe.quickcraft.malilib.QuickCraftMovableButton;
 import com.yiyihehe.quickcraft.QuickClientScreenAccess;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
@@ -47,9 +48,9 @@ public abstract class LitematicaGuiMainMenuMixin extends GuiBase {
         button.place((GuiMainMenu) (Object) this, x, RIGHT_COLUMN_Y);
         this.addButton(
                 button,
-                (clickedButton, mouseButton) -> QuickClientScreenAccess.openPath(
+                QuickMalilibGuiAccess.action((clickedButton, mouseButton) -> QuickClientScreenAccess.openPath(
                         DataManager.getSchematicsBaseDirectory()
-                )
+                ))
         );
     }
 

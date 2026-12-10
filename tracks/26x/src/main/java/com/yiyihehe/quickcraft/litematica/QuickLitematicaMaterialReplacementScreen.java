@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.litematica;
 
+import com.yiyihehe.quickcraft.QuickMalilibGuiAccess;
 import fi.dy.masa.malilib.gui.GuiBase;
 import fi.dy.masa.malilib.gui.GuiTextFieldGeneric;
 import fi.dy.masa.malilib.gui.button.ButtonGeneric;
@@ -185,13 +186,13 @@ public final class QuickLitematicaMaterialReplacementScreen extends QuickLitemat
                 20,
                 StringUtils.translate("quickcraft.litematica.button.material_replace_apply")
         );
-        this.addButton(apply, (button, mouseButton) -> this.apply(false));
+        this.addButton(apply, QuickMalilibGuiAccess.action((button, mouseButton) -> this.apply(false)));
 
         if (this.saveCopy != null) {
             String label = StringUtils.translate("quickcraft.litematica.button.replace_and_save_copy");
             int width = this.getStringWidth(label) + 12;
             var save = new ButtonGeneric(this.panelX + this.panelWidth - width - 6, this.panelY + 2, width, 20, label);
-            this.addButton(save, (button, mouseButton) -> this.apply(true));
+            this.addButton(save, QuickMalilibGuiAccess.action((button, mouseButton) -> this.apply(true)));
         }
 
         if (!this.binding.selectionOnly()) {
@@ -206,7 +207,7 @@ public final class QuickLitematicaMaterialReplacementScreen extends QuickLitemat
                                     : "quickcraft.litematica.button.material_replace_clear"
                     )
             );
-            this.addButton(clear, (button, mouseButton) -> this.clear());
+            this.addButton(clear, QuickMalilibGuiAccess.action((button, mouseButton) -> this.clear()));
         }
 
         ButtonGeneric mainHand = new ButtonGeneric(
@@ -216,7 +217,7 @@ public final class QuickLitematicaMaterialReplacementScreen extends QuickLitemat
                 20,
                 StringUtils.translate("quickcraft.litematica.button.material_replace_main_hand")
         );
-        this.addButton(mainHand, (button, mouseButton) -> this.readMainHand());
+        this.addButton(mainHand, QuickMalilibGuiAccess.action((button, mouseButton) -> this.readMainHand()));
 
         int nameFieldX = this.getNameFieldX();
         this.nameField = new GuiTextFieldGeneric(
@@ -253,11 +254,11 @@ public final class QuickLitematicaMaterialReplacementScreen extends QuickLitemat
                         20,
                         StringUtils.translate("quickcraft.litematica.button.material_replace_keep_original")
                 );
-                this.addButton(keep, (button, mouseButton) -> {
+                this.addButton(keep, QuickMalilibGuiAccess.action((button, mouseButton) -> {
                     this.binding.keepOriginal(this.source);
                     this.refreshParent();
                     this.closeToParent();
-                });
+                }));
             }
         }
 
@@ -273,13 +274,13 @@ public final class QuickLitematicaMaterialReplacementScreen extends QuickLitemat
                     withCount ? 18 : 20,
                     this.binding.emptyTargetLabel()
             );
-            this.addButton(empty, (button, mouseButton) -> {
+            this.addButton(empty, QuickMalilibGuiAccess.action((button, mouseButton) -> {
                 this.selectedItem = Items.AIR;
                 this.selectedTemplate = ItemStack.EMPTY;
                 this.targetName = "";
                 this.nameField.setTextWrapper("");
                 this.validationError = "";
-            });
+            }));
         }
 
         ButtonGeneric cancel = new ButtonGeneric(
@@ -289,7 +290,7 @@ public final class QuickLitematicaMaterialReplacementScreen extends QuickLitemat
                 20,
                 StringUtils.translate("quickcraft.litematica.button.material_replace_cancel")
         );
-        this.addButton(cancel, (button, mouseButton) -> this.closeToParent());
+        this.addButton(cancel, QuickMalilibGuiAccess.action((button, mouseButton) -> this.closeToParent()));
     }
 
     @Override

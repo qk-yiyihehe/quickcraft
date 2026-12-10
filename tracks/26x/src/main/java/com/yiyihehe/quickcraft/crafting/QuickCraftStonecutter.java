@@ -1009,11 +1009,11 @@ public class QuickCraftStonecutter implements ClientModInitializer {
     }
 
     private boolean isRecipeIndexAvailable(StonecutterMenu handler, int recipeIndex) {
-        return recipeIndex >= 0 && recipeIndex < handler.getNumberOfVisibleRecipes();
+        return recipeIndex >= 0 && recipeIndex < availableRecipeCount(handler);
     }
 
     private int availableRecipeCount(StonecutterMenu handler) {
-        return handler.getNumberOfVisibleRecipes();
+        return handler.getVisibleRecipes().size();
     }
 
     int findAvailableRecipeIndexByResult(Minecraft client, StonecutterMenu handler, ItemStack resultTemplate) {

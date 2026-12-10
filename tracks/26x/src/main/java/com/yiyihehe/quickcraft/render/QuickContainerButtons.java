@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.render;
 
+import com.yiyihehe.quickcraft.QuickGuiAccess;
 import com.yiyihehe.quickcraft.QuickContainerLock;
 import com.yiyihehe.quickcraft.QuickSort;
 import com.yiyihehe.quickcraft.QuickCrossBoxSort;
@@ -170,7 +171,7 @@ public final class QuickContainerButtons {
 
     private static void position(QuickDraggableButton button, boolean visible, int x, int y) {
         if (button != null) {
-            button.visible = visible;
+            QuickGuiAccess.setVisible(button, visible);
             button.setDefaultPosition(x, y);
         }
     }

@@ -174,7 +174,7 @@ public final class QuickTrade implements ClientModInitializer {
                 displayOrder.favoriteCount()
         );
 
-        setIndexStartOffset(screen, 0);
+        resetTradeScroll(screen);
     }
 
     public static void renderFavoriteStar(MerchantScreen screen, GuiGraphicsExtractor context) {
@@ -186,19 +186,27 @@ public final class QuickTrade implements ClientModInitializer {
             return;
         }
 
-        int startOffset = getIndexStartOffset(screen);
+        int scrollPixels = getScrollPixels(screen);
         Minecraft client = Minecraft.getInstance();
         if (client.font == null) {
             return;
         }
 
         int rowLeft = getGuiLeft(screen) + ROW_X_OFFSET;
-        int firstVisibleFavorite = Math.max(0, startOffset);
-        int favoriteEnd = Math.min(currentOrderState.favoriteCount(), startOffset + VISIBLE_ROW_COUNT);
-        for (int favoriteIndex = firstVisibleFavorite; favoriteIndex < favoriteEnd; favoriteIndex++) {
-            int visibleRow = favoriteIndex - startOffset;
-            int rowTop = getGuiTop(screen) + ROW_Y_OFFSET + visibleRow * ROW_HEIGHT;
-            context.text(client.font, "★", rowLeft + STAR_X_OFFSET, rowTop + STAR_Y_OFFSET, 0xFFFFE066);
+        int listTop = getGuiTop(screen) + ROW_Y_OFFSET;
+        int listHeight = QuickMerchantScreenAccess.listHeight(screen, VISIBLE_ROW_COUNT * ROW_HEIGHT);
+        int listBottom = listTop + listHeight;
+        int firstVisibleFavorite = scrollPixels / ROW_HEIGHT;
+        int favoriteEnd = Math.min(currentOrderState.favoriteCount(),
+                (scrollPixels + listHeight + ROW_HEIGHT - 1) / ROW_HEIGHT);
+        context.enableScissor(rowLeft, listTop, rowLeft + ROW_WIDTH, listBottom);
+        try {
+            for (int favoriteIndex = firstVisibleFavorite; favoriteIndex < favoriteEnd; favoriteIndex++) {
+                int rowTop = listTop + favoriteIndex * ROW_HEIGHT - scrollPixels;
+                context.text(client.font, "★", rowLeft + STAR_X_OFFSET, rowTop + STAR_Y_OFFSET, 0xFFFFE066);
+            }
+        } finally {
+            context.disableScissor();
         }
     }
 
@@ -745,25 +753,16 @@ public final class QuickTrade implements ClientModInitializer {
             return -1;
         }
 
-        int guiLeft = getGuiLeft(screen);
-        int guiTop = getGuiTop(screen);
-        int startOffset = getIndexStartOffset(screen);
-
-        for (int visibleRow = 0; visibleRow < VISIBLE_ROW_COUNT; visibleRow++) {
-            int rowLeft = guiLeft + ROW_X_OFFSET;
-            int rowTop = guiTop + ROW_Y_OFFSET + visibleRow * ROW_HEIGHT;
-            if (mouseX < rowLeft || mouseX >= rowLeft + ROW_WIDTH) {
-                continue;
-            }
-            if (mouseY < rowTop || mouseY >= rowTop + ROW_HEIGHT) {
-                continue;
-            }
-
-            int tradeIndex = startOffset + visibleRow;
-            return tradeIndex < offers.size() ? tradeIndex : -1;
+        int rowLeft = getGuiLeft(screen) + ROW_X_OFFSET;
+        int listTop = getGuiTop(screen) + ROW_Y_OFFSET;
+        int listHeight = QuickMerchantScreenAccess.listHeight(screen, VISIBLE_ROW_COUNT * ROW_HEIGHT);
+        if (mouseX < rowLeft || mouseX >= rowLeft + ROW_WIDTH || mouseY < listTop
+                || mouseY >= listTop + listHeight) {
+            return -1;
         }
 
-        return -1;
+        int tradeIndex = ((int) (mouseY - listTop) + getScrollPixels(screen)) / ROW_HEIGHT;
+        return tradeIndex < offers.size() ? tradeIndex : -1;
     }
 
     private static void toggleFavorite(MerchantScreen screen, int tradeIndex) {
@@ -965,8 +964,9 @@ public final class QuickTrade implements ClientModInitializer {
                 displayOrder.favoriteCount()
         );
 
+        QuickMerchantScreenAccess.refreshTradeRows(screen);
         if (resetScroll) {
-            setIndexStartOffset(screen, 0);
+            resetTradeScroll(screen);
         }
     }
 
@@ -1057,16 +1057,16 @@ public final class QuickTrade implements ClientModInitializer {
         return ((HandledScreenAccessor) screen).quickcraft$getGuiTop();
     }
 
-    private static int getIndexStartOffset(MerchantScreen screen) {
-        return ((MerchantScreenAccessor) screen).quickcraft$getIndexStartOffset();
+    private static int getScrollPixels(MerchantScreen screen) {
+        return QuickMerchantScreenAccess.scrollPixels(screen, ROW_HEIGHT);
     }
 
-    private static void setIndexStartOffset(MerchantScreen screen, int value) {
-        ((MerchantScreenAccessor) screen).quickcraft$setIndexStartOffset(Math.max(0, value));
+    private static void resetTradeScroll(MerchantScreen screen) {
+        QuickMerchantScreenAccess.resetScroll(screen);
     }
 
     private static void setSelectedIndex(MerchantScreen screen, int value) {
-        ((MerchantScreenAccessor) screen).quickcraft$setSelectedIndex(value);
+        QuickMerchantScreenAccess.setSelectedIndex(screen, value);
     }
 
     private static int getSelectedIndex(MerchantScreen screen) {

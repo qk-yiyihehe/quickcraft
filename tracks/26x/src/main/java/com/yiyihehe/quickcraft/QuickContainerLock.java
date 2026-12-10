@@ -19,7 +19,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -1375,8 +1374,8 @@ public final class QuickContainerLock implements ClientModInitializer {
     }
 
     private static void renderSlotLockIcon(GuiGraphicsExtractor context, int left, int top) {
-        context.blit(
-                RenderPipelines.GUI_TEXTURED,
+        QuickGuiAccess.blit(
+                context,
                 SLOT_LOCK_TEXTURE,
                 left,
                 top,

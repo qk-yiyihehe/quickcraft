@@ -1,5 +1,7 @@
 package com.yiyihehe.quickcraft.mixin;
 
+import com.yiyihehe.quickcraft.litematica.QuickLitematicaVerifierAccess;
+import com.yiyihehe.quickcraft.QuickMalilibGuiAccess;
 import com.yiyihehe.quickcraft.malilib.QuickCraftMovableButton;
 import com.yiyihehe.quickcraft.litematica.QuickLitematicaContainerVerifier;
 import com.yiyihehe.quickcraft.litematica.QuickLitematicaContainerVerifier.VerifierExtension;
@@ -77,10 +79,10 @@ public abstract class LitematicaGuiSchematicVerifierMixin {
             var button = new QuickCraftMovableButton("litematica.verifier." + type.name(), x, y, width, 20, label);
             button.place(gui, x, y);
             button.setEnabled(resultMode != type);
-            gui.addButton(button, (clickedButton, mouseButton) -> {
+            gui.addButton(button, QuickMalilibGuiAccess.action((clickedButton, mouseButton) -> {
                 resultMode = type;
                 gui.initGui();
-            });
+            }));
             x += width + 4;
         }
     }
@@ -132,8 +134,8 @@ public abstract class LitematicaGuiSchematicVerifierMixin {
     ) {
         String title = StringUtils.translate("quickcraft.litematica.verifier.title.container_errors");
 
-        if (entry != null && entry.blockMismatch == null && entry.mismatchType == null && entry.header1 != null
-                && entry.header1.contains(title)) {
+        if (entry != null && QuickLitematicaVerifierAccess.getEntryMismatch(entry) == null && QuickLitematicaVerifierAccess.getEntryMismatchType(entry) == null && QuickLitematicaVerifierAccess.getEntryHeader(entry) != null
+                && QuickLitematicaVerifierAccess.getEntryHeader(entry).contains(title)) {
             ci.cancel();
         }
     }
@@ -170,7 +172,7 @@ public abstract class LitematicaGuiSchematicVerifierMixin {
             return;
         }
 
-        List<ButtonBase> buttons = ((GuiBaseAccessor) gui).quickcraft$getButtons();
+        List<ButtonBase> buttons = QuickMalilibGuiAccess.buttons(gui);
 
         for (ButtonBase button : buttons) {
             if (button.getY() == y && button.getX() >= x) {

@@ -30,7 +30,7 @@ class QuickContainerLockVanillaClickTest {
 
     @Test
     void vanillaDoubleClickStartsByStagingTheCursorOutsideTheLockedStack() {
-        verifyLockedClick(ContainerInput.PICKUP_ALL, 0, 63, 27);
+        verifyLockedClick(ContainerInput.PICKUP_ALL, 0, 62, 27);
     }
 
     private static void verifyLockedClick(ContainerInput action, int anchor, int cursorCount, int firstPickup) {

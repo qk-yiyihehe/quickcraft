@@ -4,12 +4,10 @@ import static com.yiyihehe.quickcraft.litematica.QuickLitematicaPreview3D.*;
 import static com.yiyihehe.quickcraft.litematica.QuickLitematicaPreviewCache.*;
 import static com.yiyihehe.quickcraft.litematica.QuickLitematicaPreviewSchematicFiles.*;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import fi.dy.masa.litematica.render.schematic.ChunkCacheSchematic;
 import fi.dy.masa.litematica.schematic.LitematicaSchematic;
 import fi.dy.masa.litematica.schematic.container.LitematicaBlockStateContainer;
 import fi.dy.masa.litematica.selection.Box;
 import fi.dy.masa.litematica.util.PositionUtils;
-import fi.dy.masa.litematica.world.FakeLightingProvider;
 import net.fabricmc.fabric.api.client.renderer.v1.Renderer;
 import net.fabricmc.fabric.api.client.renderer.v1.mesh.QuadEmitter;
 import net.fabricmc.fabric.api.client.renderer.v1.render.AltModelBlockRenderer;
@@ -40,7 +38,6 @@ import net.minecraft.world.level.ColorResolver;
 import net.minecraft.world.level.CardinalLighting;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -578,14 +575,9 @@ final class QuickLitematicaPreviewMeshBuilder {
             return;
         }
 
-        Matrix4f transform = new Matrix4f().translate(-(pos.getX() & 15), -(pos.getY() & 15), -(pos.getZ() & 15))
-                .translate(renderPos.getX(), renderPos.getY(), renderPos.getZ());
-        fluidRenderer.tesselate(
-                view,
-                pos,
-                layer -> new FluidVertexConsumer(collector.consumerFor(LayerKey.fromFluid(layer)), transform),
-                state,
-                fluidState
+        QuickLitematicaPreviewMeshAccess.renderFluid(
+                fluidRenderer, view, pos, state, fluidState, renderPos,
+                layer -> collector.consumerFor(LayerKey.fromFluid(layer))
         );
     }
 
@@ -614,9 +606,11 @@ final class QuickLitematicaPreviewMeshBuilder {
         }
 
         blockRenderer.tesselateBlock(
-                (x, y, z, quad, instance) -> collector.consumerFor(
-                        state.is(Blocks.NETHER_PORTAL) ? LayerKey.PORTAL : LayerKey.from(quad.materialInfo().layer())
-                ).putBlockBakedQuad(x, y, z, quad, instance),
+                QuickLitematicaPreviewMeshAccess.blockOutput(
+                        quad -> collector.consumerFor(
+                                state.is(Blocks.NETHER_PORTAL) ? LayerKey.PORTAL : LayerKey.from(quad.materialInfo().layer())
+                        )
+                ),
                 renderPos.getX(),
                 renderPos.getY(),
                 renderPos.getZ(),
@@ -643,7 +637,7 @@ final class QuickLitematicaPreviewMeshBuilder {
                 return new Context(
                         renderer.altModelBlockRenderer(true, true, client.getBlockColors()),
                         renderer.quadEmitter(
-                                quad -> quad.buffer(OverlayTexture.NO_OVERLAY, collector.consumerFor(quad.chunkLayer()))
+                                quad -> QuickLitematicaPreviewMeshAccess.bufferQuad(quad, collector.consumerFor(quad.chunkLayer()))
                         )
                 );
             } catch (Throwable ignored) {
@@ -886,69 +880,6 @@ final class QuickLitematicaPreviewMeshBuilder {
         }
     }
 
-    private static final class FluidVertexConsumer implements VertexConsumer {
-        private final VertexConsumer delegate;
-        private final Matrix4f transform;
-
-        private FluidVertexConsumer(VertexConsumer delegate, Matrix4f transform) {
-            this.delegate = delegate;
-            this.transform = transform;
-        }
-
-        @Override
-        public VertexConsumer addVertex(float x, float y, float z) {
-            this.delegate.addVertex(this.transform, x, y, z);
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setColor(int red, int green, int blue, int alpha) {
-            this.delegate.setColor(red, green, blue, alpha);
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setColor(int argb) {
-            this.delegate.setColor(argb);
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setUv(float u, float v) {
-            this.delegate.setUv(u, v);
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setUv1(int u, int v) {
-            this.delegate.setUv1(u, v);
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setUv2(int u, int v) {
-            this.delegate.setUv2(u, v);
-            return this;
-        }
-
-        public VertexConsumer setUv3(float u, float v) {
-            QuickLitematicaPreviewAccess.delegateSetUv3(this.delegate, u, v);
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setNormal(float x, float y, float z) {
-            this.delegate.setNormal(x, y, z);
-            return this;
-        }
-
-        @Override
-        public VertexConsumer setLineWidth(float width) {
-            this.delegate.setLineWidth(width);
-            return this;
-        }
-    }
-
     private static final class QuantizedVertexBuffer {
         private byte[] bytes = new byte[QUANTIZED_VERTEX_BYTES * 256];
         private int position;
@@ -1086,7 +1017,7 @@ final class QuickLitematicaPreviewMeshBuilder {
             this.blockStateContainer = container;
             this.bounds = RegionBounds.from(area);
             ClientLevel world = Objects.requireNonNull(this.client.level, "No loaded world for Litematica preview");
-            this.lightingProvider = new FakeLightingProvider(new ChunkCacheSchematic(world, world, BlockPos.ZERO, 0));
+            this.lightingProvider = QuickLitematicaPreviewMeshAccess.lighting(world);
         }
 
         @Override

@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.portablestorage;
 
+import com.yiyihehe.quickcraft.QuickGuiAccess;
 import com.ibm.icu.text.Transliterator;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.yiyihehe.quickcraft.QuickCraftKeyBindings;
@@ -19,7 +20,6 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.gui.screens.recipebook.RecipeBookComponent;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -117,7 +117,7 @@ public final class QuickPortableStoragePanel {
 
             @Override
             protected void extractIcon(GuiGraphicsExtractor context, int x, int y, boolean hovered) {
-                context.blit(RenderPipelines.GUI_TEXTURED, BUTTON_ICON, x, y, 0, 0, 10, 10, 10, 10);
+                QuickGuiAccess.blit(context, BUTTON_ICON, x, y, 0, 0, 10, 10, 10, 10);
             }
         };
     }
@@ -153,10 +153,10 @@ public final class QuickPortableStoragePanel {
         int centeredStep = Math.round((centeredTop - firstTop) / (float) CELL);
         top = firstTop + CELL * Math.clamp(centeredStep, 0, Math.max(0, (availableHeight - height) / CELL));
         button.setDefaultPosition(x + inventoryWidth - 18, y + 5);
-        button.visible = panelEnabled() && fitsViewport() && !recipeBookOpen();
+        QuickGuiAccess.setVisible(button, panelEnabled() && fitsViewport() && !recipeBookOpen());
         button.active = !waitingForOpen(screen);
-        search.visible = visible();
-        if (!search.visible) {
+        QuickGuiAccess.setVisible(search, visible());
+        if (!QuickGuiAccess.isVisible(search)) {
             releaseControls();
         }
         search.setX(left + GUTTER + 4);
@@ -269,7 +269,7 @@ public final class QuickPortableStoragePanel {
                 tooltip(graphics, sourceLabel(tab));
             }
         }
-        search.extractRenderState(graphics, mouseX, mouseY, delta);
+        QuickGuiAccess.extractWidget(search, graphics, mouseX, mouseY, delta);
         renderGrid(graphics, client);
         renderScrollBar(graphics);
     }

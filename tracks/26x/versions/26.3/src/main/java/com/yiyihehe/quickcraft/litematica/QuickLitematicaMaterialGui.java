@@ -176,6 +176,16 @@ public final class QuickLitematicaMaterialGui {
         }
     }
 
+    abstract static class ListWidget<R, E extends WidgetListEntryBase<R>> extends WidgetListBase<R, E> {
+        ListWidget(int x, int y, int width, int height) {
+            super(x, y, width, height, null);
+        }
+
+        protected Iterable<?> materialEntries() {
+            return this.listWidgets;
+        }
+    }
+
     abstract static class Entry<R> extends WidgetListEntrySortable<R> {
         Entry(int x, int y, int w, int h, R row, int index) {
             super(x, y, w, h, row, index);

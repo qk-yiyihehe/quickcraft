@@ -1,6 +1,6 @@
 package com.yiyihehe.quickcraft.render;
 
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.AbstractLevelRenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
@@ -14,7 +14,7 @@ final class QuickContainerFillStatusAccess {
     private QuickContainerFillStatusAccess() {}
 
     static void renderWorld(
-            LevelRenderContext context,
+            AbstractLevelRenderContext context,
             Minecraft client,
             Vec3 camera,
             Map<QuickContainerFillStatus.Target, QuickContainerFillStatus.Marker> markers,

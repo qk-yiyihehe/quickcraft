@@ -94,7 +94,7 @@ class QuickLitematicaShulkerReturnIdentityTest {
                 constructor.setAccessible(true);
                 setStatic("pendingRequest", constructor.newInstance(new ItemStack(Items.STONE)));
                 Object initial = material(new ItemStack(Items.STONE), source, 10);
-                openAction(client, opened.get(), initial, "EXTRACT", 0);
+                openAction(client, opened.get(), initial, "EXTRACT", 0, 10);
                 QuickLitematicaShulkerMaterialRestock.onShulkerContentsReceived(7);
                 assertThat(inventory.getStack(0).getCount()).isEqualTo(64);
                 assertThat(ItemStack.areItemsAndComponentsEqual(inventory.getStack(0), extracted)).isTrue();
@@ -125,7 +125,7 @@ class QuickLitematicaShulkerReturnIdentityTest {
                 assertThat(candidate.invoke(null, inventory)).isSameAs(recorded);
                 opened.set(new ShulkerBoxScreenHandler(8, inventory));
                 opened.get().getSlot(0).setStack(new ItemStack(Items.DIRT));
-                openAction(client, opened.get(), recorded, "RETURN", -1);
+                openAction(client, opened.get(), recorded, "RETURN", -1, 11);
                 QuickLitematicaShulkerMaterialRestock.onShulkerContentsReceived(8);
                 assertThat(inventory.getStack(0).isEmpty()).isTrue();
                 assertThat(ItemStack.areItemsAndComponentsEqual(inventory.getStack(5), later)).isTrue();
@@ -166,7 +166,8 @@ class QuickLitematicaShulkerReturnIdentityTest {
             ShulkerBoxScreenHandler handler,
             Object material,
             String action,
-            int hotbar
+            int hotbar,
+            int shulkerSlot
     ) throws Exception {
         setField(client.player, "currentScreenHandler", handler);
         Class<?> actionType = nested("ActionType");
@@ -174,12 +175,13 @@ class QuickLitematicaShulkerReturnIdentityTest {
                 actionType,
                 material.getClass(),
                 int.class,
+                int.class,
                 int.class
         );
         constructor.setAccessible(true);
         setStatic(
                 "activeAction",
-                constructor.newInstance(enumValue(actionType, action), material, hotbar, handler.syncId)
+                constructor.newInstance(enumValue(actionType, action), material, hotbar, shulkerSlot, handler.syncId)
         );
         setStatic("operation", enumValue(nested("Operation"), "WAITING_FOR_OPEN"));
     }

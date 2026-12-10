@@ -25,9 +25,7 @@ public final class QuickCrossBoxSortStatus {
         ClientTickEvents.END_CLIENT_TICK.register(QuickCrossBoxSortStatus::tick);
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
             if (screen instanceof AbstractContainerScreen<?> container) {
-                ScreenEvents.afterExtract(screen).register(
-                        (shown, graphics, mouseX, mouseY, delta) -> render(container, graphics)
-                );
+                QuickRenderEventsAccess.afterScreenExtract(screen, graphics -> render(container, graphics));
                 ScreenEvents.remove(screen).register(removed -> {
                     if (owner.get() == removed) {
                         clear();

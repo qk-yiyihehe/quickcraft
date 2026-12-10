@@ -2,8 +2,6 @@ package com.yiyihehe.quickcraft.litematica;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.SubmitNodeStorage;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
 import org.junit.jupiter.api.Test;
@@ -13,7 +11,7 @@ class QuickLitematicaPreviewBatchCompatibilityTest {
     @Test
     void preservesOpaqueModelSubmissionsAndRejectsDifferentMaterialsAcrossBatches() {
         var compatibility = new QuickLitematicaPreviewDynamicBackend.BatchCompatibility();
-        var setup = RenderSetup.builder(RenderPipelines.ENTITY_SOLID).createRenderSetup();
+        var setup = QuickLitematicaPreviewRenderTestAccess.entitySolidSetup();
         var material = RenderType.create("quickcraft_batch_test", setup);
         var first = new ModelFeatureRenderer.Submit<>(material, new PoseStack().last(), null, 1, 0, 0, -1, null, null);
         var second = new ModelFeatureRenderer.Submit<>(material, new PoseStack().last(), null, 2, 0, 0, -1, null, null);

@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.crafting;
 
+import com.yiyihehe.quickcraft.QuickCraftInventoryTestAccess;
 import net.minecraft.client.gui.screens.recipebook.RecipeCollection;
 import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.entity.player.StackedItemContents;
@@ -39,7 +40,7 @@ class QuickCraftClientRecipeMatcherStateTest {
         var inventory = new net.minecraft.world.SimpleContainer(5);
         inventory.setItem(1, new ItemStack(Items.OAK_LOG));
         org.mockito.Mockito.when(menu.getSlot(org.mockito.ArgumentMatchers.anyInt())).thenAnswer(
-                call -> new net.minecraft.world.inventory.Slot(inventory, call.getArgument(0), 0, 0)
+                call -> QuickCraftInventoryTestAccess.slot(inventory, call.getArgument(0), 0, 0)
         );
         var playerInventory = client.player.getInventory();
         org.mockito.Mockito.doAnswer(call -> {

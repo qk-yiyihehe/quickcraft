@@ -100,6 +100,12 @@ class QuickContainerSafetyTest {
                 var tabs = mockStatic(net.minecraft.item.ItemGroups.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             minecraft.when(MinecraftClient::getInstance).thenReturn(client);
             tabs.when(() -> net.minecraft.item.ItemGroups.updateDisplayContext(any(), anyBoolean(), any())).thenReturn(false);
+            locks.when(() -> QuickContainerLock.runForAction(
+                    eq(QuickSlotLockAction.SORT), any(Runnable.class)
+            )).thenAnswer(call -> {
+                call.getArgument(1, Runnable.class).run();
+                return null;
+            });
             sort.invoke(null, screen, target);
         }
         verify(manager).clickSlot(anyInt(), anyInt(), anyInt(), any(SlotActionType.class), any(PlayerEntity.class));
@@ -958,10 +964,13 @@ class QuickContainerSafetyTest {
         var templateConstructor = templateClass.getDeclaredConstructor(
                 recordedClass,
                 boolean.class,
-                copyNested("SuccessMessage")
+                copyNested("SuccessMessage"),
+                QuickSlotLockAction.class
         );
         templateConstructor.setAccessible(true);
-        return templateConstructor.newInstance(recorded, false, successMessage("quickcraft.message.test"));
+        return templateConstructor.newInstance(
+                recorded, false, successMessage("quickcraft.message.test"), QuickSlotLockAction.COPY_CONTAINER
+        );
     }
 
     private static Object continuousTask(Object target, Object template, World world) throws Exception {
@@ -988,10 +997,11 @@ class QuickContainerSafetyTest {
         var constructor = pendingClass.getDeclaredConstructor(
                 copyNested("TargetInteraction"),
                 WeakReference.class,
-                copyNested("TemporaryContainerStash")
+                copyNested("TemporaryContainerStash"),
+                QuickSlotLockAction.class
         );
         constructor.setAccessible(true);
-        return constructor.newInstance(target, worldRef, stash);
+        return constructor.newInstance(target, worldRef, stash, QuickSlotLockAction.COPY_CONTAINER);
     }
 
     private static Object successMessage(String key) throws Exception {

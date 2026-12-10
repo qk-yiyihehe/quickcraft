@@ -243,7 +243,7 @@ class QuickTradeOrderAndCancelTest {
             assertThat(replacement.get(0).getResult().getItem()).isEqualTo(Items.APPLE);
             assertThat(replacement.get(1).getResult().getItem()).isEqualTo(Items.BREAD);
 
-            ((MerchantScreenAccessor) screen).quickcraft$setSelectedIndex(0);
+            QuickMerchantScreenAccess.setSelectedIndex(screen, 0);
             QuickTrade.syncRecipeIndex(screen);
             QuickTrade.prepareTradeOrder(screen);
             assertThat(replacement.get(0).getResult().getItem()).isEqualTo(Items.APPLE);
@@ -386,7 +386,7 @@ class QuickTradeOrderAndCancelTest {
         when(screen.getMenu()).thenReturn(menu);
         when(((HandledScreenAccessor) screen).quickcraft$getGuiLeft()).thenReturn(0);
         when(((HandledScreenAccessor) screen).quickcraft$getGuiTop()).thenReturn(0);
-        when(((MerchantScreenAccessor) screen).quickcraft$getIndexStartOffset()).thenReturn(0);
+        QuickCraftInventoryTestAccess.stubTradeList(screen);
         when(((MerchantScreenAccessor) screen).quickcraft$getSelectedIndex()).thenReturn(0);
         return screen;
     }

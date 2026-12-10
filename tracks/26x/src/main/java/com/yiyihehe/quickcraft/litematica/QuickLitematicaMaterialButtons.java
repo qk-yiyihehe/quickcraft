@@ -1,6 +1,6 @@
 package com.yiyihehe.quickcraft.litematica;
 
-import com.yiyihehe.quickcraft.malilib.QuickCraftGuiButtonAccess;
+import com.yiyihehe.quickcraft.QuickMalilibGuiAccess;
 import com.yiyihehe.quickcraft.malilib.QuickCraftMovableButton;
 import com.yiyihehe.quickcraft.mixin.MalilibGuiListAccessor;
 import com.yiyihehe.quickcraft.mixin.GuiBaseAccessor;
@@ -35,14 +35,13 @@ public final class QuickLitematicaMaterialButtons {
             QuickLitematicaListPagination.add(gui, layoutKey);
             return;
         }
-        var buttons = ((QuickCraftGuiButtonAccess) gui).quickcraft$getButtons();
         if (current == View.ENTITIES) {
             String refreshLabel = translate("litematica.gui.button.material_list.refresh_list");
-            buttons.removeIf(
+            QuickMalilibGuiAccess.removeButtonsIf(gui,
                     button -> ((LitematicaMaterialButtonAccessor) button).quickcraft$getLabel().equals(refreshLabel)
             );
         }
-        var operations = new ArrayList<>(buttons);
+        var operations = new ArrayList<>(QuickMalilibGuiAccess.buttons(gui));
         var editing = new ArrayList<ButtonBase>();
         if (QuickLitematicaContainerReplacements.enabled() && current != View.ENTITIES) {
             var container = list instanceof QuickLitematicaContainerMaterials.ContainerMaterialList c ? c : null;
@@ -111,7 +110,7 @@ public final class QuickLitematicaMaterialButtons {
             List<Action> actions
     ) {
         String layoutKey = QuickLitematicaMaterialNavigation.layoutKey(list, View.DETAILS);
-        var operations = new ArrayList<>(((QuickCraftGuiButtonAccess) gui).quickcraft$getButtons());
+        var operations = new ArrayList<>(QuickMalilibGuiAccess.buttons(gui));
         var editing = new ArrayList<ButtonBase>();
         for (var action : actions) {
             editing.add(addAction(gui, layoutKey, action));
@@ -148,7 +147,7 @@ public final class QuickLitematicaMaterialButtons {
                 StringUtils.translate(action.key(), action.arguments())
         );
         button.setEnabled(action.enabled());
-        gui.addButton(button, (clicked, mouseButton) -> action.click().run());
+        gui.addButton(button, QuickMalilibGuiAccess.action((clicked, mouseButton) -> action.click().run()));
         return button;
     }
 

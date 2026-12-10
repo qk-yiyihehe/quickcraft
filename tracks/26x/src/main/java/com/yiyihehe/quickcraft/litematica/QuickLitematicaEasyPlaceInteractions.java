@@ -151,7 +151,7 @@ public final class QuickLitematicaEasyPlaceInteractions {
         BlockState clicked = client.level.getBlockState(blockHit.getBlockPos());
         return client.player.isShiftKeyDown() || !(clicked.getBlock() instanceof LiquidBlockContainer container
                 && (clicked.canBeReplaced(Fluids.WATER)
-                        || container.canPlaceLiquid(client.player, client.level, blockHit.getBlockPos(), clicked, Fluids.WATER)));
+                        || QuickLitematicaFluidAccess.canPlaceWater(container, client, blockHit.getBlockPos(), clicked)));
     }
 
     private static boolean isSourceWater(BlockState state) {

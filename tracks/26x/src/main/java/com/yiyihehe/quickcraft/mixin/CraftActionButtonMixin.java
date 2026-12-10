@@ -1,5 +1,7 @@
 package com.yiyihehe.quickcraft.mixin;
 
+import com.yiyihehe.quickcraft.crafting.QuickCraftWorkbenchAccess;
+import com.yiyihehe.quickcraft.QuickGuiAccess;
 import com.yiyihehe.quickcraft.portablestorage.QuickPortableStoragePanel;
 import com.yiyihehe.quickcraft.portablestorage.QuickPortableStorageTransfer;
 import com.yiyihehe.quickcraft.QuickCraftKeyBindings;
@@ -18,7 +20,6 @@ import com.yiyihehe.quickcraft.render.QuickSortButton;
 import com.yiyihehe.quickcraft.render.QuickStashButton;
 import com.yiyihehe.quickcraft.render.QuickCrossBoxSortButton;
 import com.yiyihehe.quickcraft.QuickCrossBoxSort;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.CraftingScreen;
@@ -99,22 +100,13 @@ public abstract class CraftActionButtonMixin extends AbstractContainerScreen<Cra
     }
 
     @Inject(method = "extractBackground", at = @At("HEAD"))
-    private void quickcraft$syncCraftButton(
-            GuiGraphicsExtractor context,
-            int mouseX,
-            int mouseY,
-            float delta,
-            CallbackInfo ci
-    ) {
+    private void quickcraft$syncCraftButton(CallbackInfo ci) {
         if (QuickCraftWorkbenchRouter.shouldSuppressRecipeGhostSlots()) {
-            CraftingScreen screen = (CraftingScreen) (Object) this;
-            ((RecipeBookScreenAccessor) (Object) screen).quickcraft$getRecipeBook().slotClicked(
-                    screen.getMenu().getSlot(0)
-            );
+            QuickCraftWorkbenchAccess.clearRecipeGhostSlots((CraftingScreen) (Object) this);
         }
         if (this.quickcraft$craftButton != null) {
-            this.quickcraft$craftButton.visible = QuickCraftConfigs.isWorkbenchQuickCraftFeatureEnabled()
-                    && QuickCraftConfigs.isCraftActionButtonVisible();
+            QuickGuiAccess.setVisible(this.quickcraft$craftButton, QuickCraftConfigs.isWorkbenchQuickCraftFeatureEnabled()
+                    && QuickCraftConfigs.isCraftActionButtonVisible());
             this.quickcraft$craftButton.setDefaultPosition(
                     this.leftPos + this.getMenu().getSlot(0).x + 13,
                     this.topPos + this.getMenu().getSlot(0).y + 13
@@ -122,9 +114,9 @@ public abstract class CraftActionButtonMixin extends AbstractContainerScreen<Cra
         }
         if (this.quickcraft$modeButton != null) {
             boolean shulkerMode = QuickCraftConfigs.isWorkbenchQuickShulkerCraftEnabled();
-            this.quickcraft$modeButton.visible = QuickCraftConfigs.isWorkbenchQuickCraftFeatureEnabled()
+            QuickGuiAccess.setVisible(this.quickcraft$modeButton, QuickCraftConfigs.isWorkbenchQuickCraftFeatureEnabled()
                     && !(this.width < 379 && ((RecipeBookScreenAccessor) (Object) this).quickcraft$getRecipeBook()
-                            .isVisible());
+                            .isVisible()));
             this.quickcraft$modeButton.active = !QuickCraftWorkbenchRouter.shouldSuppressRecipeGhostSlots();
             this.quickcraft$modeButton.setDefaultPosition(this.leftPos + 138, this.topPos + 2);
             Component modeTooltip = Component.translatable(
@@ -133,7 +125,7 @@ public abstract class CraftActionButtonMixin extends AbstractContainerScreen<Cra
             );
             this.quickcraft$modeButton.setMessage(modeTooltip);
             this.quickcraft$modeButton.setTooltip(Tooltip.create(modeTooltip));
-            this.quickcraft$outputButton.visible = this.quickcraft$modeButton.visible;
+            QuickGuiAccess.setVisible(this.quickcraft$outputButton, QuickGuiAccess.isVisible(this.quickcraft$modeButton));
             this.quickcraft$outputButton.active = shulkerMode && this.quickcraft$modeButton.active;
             this.quickcraft$outputButton.setDefaultPosition(this.leftPos + 156, this.topPos + 2);
             Component outputTooltip = Component.translatable(
@@ -195,8 +187,8 @@ abstract class CraftActionButtonBackpackMixin extends AbstractContainerScreen<In
         super(handler, inventory, title);
     }
 
-    @Inject(method = "init", at = @At("TAIL"))
-    private void quickcraft$addCraftButton(CallbackInfo ci) {
+    @Unique
+    private void quickcraft$addCraftButton() {
         if (!QuickCraftConfigs.isBackpackQuickCraftEnabled() || !QuickCraftConfigs.isCraftActionButtonVisible()) {
             return;
         }
@@ -218,19 +210,16 @@ abstract class CraftActionButtonBackpackMixin extends AbstractContainerScreen<In
     //#disable-remap
     @Inject(method = "extractRenderState", at = @At("HEAD"))
     //#enable-remap
-    private void quickcraft$syncCraftButton(
-            GuiGraphicsExtractor context,
-            int mouseX,
-            int mouseY,
-            float delta,
-            CallbackInfo ci
-    ) {
+    private void quickcraft$syncCraftButton(CallbackInfo ci) {
+        if (this.quickcraft$craftButton == null || !this.children().contains(this.quickcraft$craftButton)) {
+            this.quickcraft$addCraftButton();
+        }
         if (this.quickcraft$craftButton == null) {
             return;
         }
 
-        this.quickcraft$craftButton.visible = QuickCraftConfigs.isBackpackQuickCraftEnabled() && QuickCraftConfigs
-                .isCraftActionButtonVisible();
+        QuickGuiAccess.setVisible(this.quickcraft$craftButton, QuickCraftConfigs.isBackpackQuickCraftEnabled() && QuickCraftConfigs
+                .isCraftActionButtonVisible());
         this.quickcraft$craftButton.setDefaultPosition(
                 this.leftPos + this.getMenu().getSlot(0).x + 13,
                 this.topPos + this.getMenu().getSlot(0).y + 13
@@ -240,20 +229,14 @@ abstract class CraftActionButtonBackpackMixin extends AbstractContainerScreen<In
     //#disable-remap
     @Inject(method = "extractRenderState", at = @At("HEAD"))
     //#enable-remap
-    private void quickcraft$addLockButton(
-            GuiGraphicsExtractor context,
-            int mouseX,
-            int mouseY,
-            float delta,
-            CallbackInfo ci
-    ) {
+    private void quickcraft$addLockButton(CallbackInfo ci) {
         QuickContainerLock.bindCurrentScreen(this);
         this.quickcraft$ensureSortButton();
         this.quickcraft$ensureStashButton();
         this.quickcraft$layoutPortableStorage();
         if (!QuickContainerLock.shouldShowLockButton(this)) {
             if (this.quickcraft$lockButton != null) {
-                this.quickcraft$lockButton.visible = false;
+                QuickGuiAccess.setVisible(this.quickcraft$lockButton, false);
             }
             return;
         }
@@ -294,7 +277,7 @@ abstract class CraftActionButtonBackpackMixin extends AbstractContainerScreen<In
             );
         }
         if (quickcraft$crossSortButton != null) {
-            quickcraft$crossSortButton.visible = crossVisible;
+            QuickGuiAccess.setVisible(quickcraft$crossSortButton, crossVisible);
             quickcraft$crossSortButton.active = !QuickCrossBoxSort.isRunning();
             quickcraft$crossSortButton.setDefaultPosition(this.leftPos + this.imageWidth - 34, this.topPos + 53);
         }
@@ -312,7 +295,7 @@ abstract class CraftActionButtonBackpackMixin extends AbstractContainerScreen<In
             );
         }
         if (this.quickcraft$sortButton != null) {
-            this.quickcraft$sortButton.visible = visible;
+            QuickGuiAccess.setVisible(this.quickcraft$sortButton, visible);
             this.quickcraft$sortButton.setDefaultPosition(this.leftPos + this.imageWidth - 34, this.topPos + 69);
         }
     }
@@ -334,7 +317,7 @@ abstract class CraftActionButtonBackpackMixin extends AbstractContainerScreen<In
             );
         }
         if (this.quickcraft$stashButton != null) {
-            this.quickcraft$stashButton.visible = visible;
+            QuickGuiAccess.setVisible(this.quickcraft$stashButton, visible);
             this.quickcraft$stashButton.active = QuickShulkerStash.isAvailable();
             this.quickcraft$stashButton.setDefaultPosition(this.leftPos + this.imageWidth - 50, this.topPos + 69);
         }
@@ -346,7 +329,7 @@ abstract class CraftActionButtonBackpackMixin extends AbstractContainerScreen<In
             return;
         }
 
-        this.quickcraft$lockButton.visible = true;
+        QuickGuiAccess.setVisible(this.quickcraft$lockButton, true);
         // 背包界面右侧中部有一块空白边，锁按钮放这里避免挤在右上角。
         this.quickcraft$lockButton.setDefaultPosition(this.leftPos + this.imageWidth - 18, this.topPos + 69);
     }
@@ -371,18 +354,12 @@ abstract class CraftActionButtonStonecutterMixin extends AbstractContainerScreen
     }
 
     @Inject(method = "extractBackground", at = @At("HEAD"))
-    private void quickcraft$addCraftButton(
-            GuiGraphicsExtractor context,
-            int mouseX,
-            int mouseY,
-            float delta,
-            CallbackInfo ci
-    ) {
+    private void quickcraft$addCraftButton(CallbackInfo ci) {
         boolean enabled = QuickCraftConfigs.isStonecutterQuickCraftEnabled();
         this.quickcraft$syncShulkerButtons(enabled);
         if (!enabled || !QuickCraftConfigs.isCraftActionButtonVisible()) {
             if (this.quickcraft$craftButton != null) {
-                this.quickcraft$craftButton.visible = false;
+                QuickGuiAccess.setVisible(this.quickcraft$craftButton, false);
             }
             return;
         }
@@ -415,7 +392,7 @@ abstract class CraftActionButtonStonecutterMixin extends AbstractContainerScreen
             return;
         }
 
-        this.quickcraft$craftButton.visible = true;
+        QuickGuiAccess.setVisible(this.quickcraft$craftButton, true);
         this.quickcraft$craftButton.setDefaultPosition(
                 this.leftPos + this.getMenu().getSlot(1).x + 13,
                 this.topPos + this.getMenu().getSlot(1).y + 13
@@ -448,8 +425,8 @@ abstract class CraftActionButtonStonecutterMixin extends AbstractContainerScreen
         if (this.quickcraft$modeButton == null) {
             return;
         }
-        this.quickcraft$modeButton.visible = enabled;
-        this.quickcraft$outputButton.visible = enabled;
+        QuickGuiAccess.setVisible(this.quickcraft$modeButton, enabled);
+        QuickGuiAccess.setVisible(this.quickcraft$outputButton, enabled);
         if (!enabled) {
             return;
         }

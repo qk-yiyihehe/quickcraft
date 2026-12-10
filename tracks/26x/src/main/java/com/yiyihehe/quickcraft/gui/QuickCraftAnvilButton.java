@@ -1,9 +1,9 @@
 package com.yiyihehe.quickcraft.gui;
 
+import com.yiyihehe.quickcraft.QuickGuiAccess;
 import com.yiyihehe.quickcraft.crafting.QuickCraftAnvilAssistant;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipPositioner;
@@ -14,7 +14,7 @@ import org.joml.Vector2i;
 import java.util.ArrayList;
 import java.util.List;
 
-public final class QuickCraftAnvilButton extends Button.Plain implements QuickCraftAnvilAssistant.ButtonView {
+public final class QuickCraftAnvilButton extends QuickGuiAccess.PlainButton implements QuickCraftAnvilAssistant.ButtonView {
     private Component planTooltip = Component.empty();
     private List<FormattedCharSequence> lines = List.of();
     private int wrapWidth;
@@ -51,8 +51,7 @@ public final class QuickCraftAnvilButton extends Button.Plain implements QuickCr
     }
 
     @Override
-    protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
-        super.extractContents(graphics, mouseX, mouseY, delta);
+    protected void extractQuickCraft(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         var client = Minecraft.getInstance();
         if (!isHovered() && !(isFocused() && client.getLastInputType().isKeyboard())) {
             return;

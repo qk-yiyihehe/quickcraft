@@ -2,6 +2,7 @@ package com.yiyihehe.quickcraft.litematica;
 
 import com.yiyihehe.quickcraft.litematica.QuickLitematicaContainerVerifier.BlockMismatchExtension;
 import fi.dy.masa.litematica.schematic.placement.SchematicPlacement;
+import fi.dy.masa.litematica.gui.GuiSchematicVerifier.BlockMismatchEntry;
 import fi.dy.masa.litematica.schematic.verifier.SchematicVerifier.BlockMismatch;
 import fi.dy.masa.litematica.schematic.verifier.SchematicVerifier.MismatchRenderPos;
 import fi.dy.masa.litematica.schematic.verifier.SchematicVerifier.MismatchType;
@@ -16,6 +17,18 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public final class QuickLitematicaVerifierAccess {
     private QuickLitematicaVerifierAccess() {}
+
+    public static BlockMismatch getEntryMismatch(BlockMismatchEntry entry) {
+        return entry.blockMismatch;
+    }
+
+    public static MismatchType getEntryMismatchType(BlockMismatchEntry entry) {
+        return entry.mismatchType;
+    }
+
+    public static String getEntryHeader(BlockMismatchEntry entry) {
+        return entry.header1;
+    }
 
     public static MismatchType getMismatchType(BlockMismatch mismatch) {
         return mismatch.mismatchType;

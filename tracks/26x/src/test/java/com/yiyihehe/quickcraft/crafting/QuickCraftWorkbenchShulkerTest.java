@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.crafting;
 
+import com.yiyihehe.quickcraft.QuickCraftInventoryTestAccess;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,8 +27,8 @@ class QuickCraftWorkbenchShulkerTest {
     void sourceSlots_useFullPlayerInventoryAndExcludeEquipment() throws Exception {
         var inventory = org.mockito.Mockito.mock(net.minecraft.world.entity.player.Inventory.class);
         var handler = net.minecraft.world.inventory.ChestMenu.threeRows(0, inventory);
-        handler.slots.add(new net.minecraft.world.inventory.Slot(inventory, 36, 0, 0));
-        handler.slots.add(new net.minecraft.world.inventory.Slot(inventory, 40, 0, 0));
+        handler.slots.add(QuickCraftInventoryTestAccess.slot(inventory, 36, 0, 0));
+        handler.slots.add(QuickCraftInventoryTestAccess.slot(inventory, 40, 0, 0));
         java.util.Collections.reverse(handler.slots);
         var method = QuickCraftWorkbenchShulker.class.getDeclaredMethod(
                 "getPlayerStorageSlots",

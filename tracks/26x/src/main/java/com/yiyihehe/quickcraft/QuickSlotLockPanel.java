@@ -3,7 +3,6 @@ package com.yiyihehe.quickcraft;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -159,7 +158,7 @@ final class QuickSlotLockPanel {
     }
 
     private static void drawSprite(GuiGraphicsExtractor graphics, Identifier sprite, int x, int y, int width, int height) {
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y, width, height);
+        QuickGuiAccess.blitSprite(graphics, sprite, x, y, width, height);
     }
 
     private static void draw(GuiGraphicsExtractor graphics, Component label, int x, int y, int maxWidth) {

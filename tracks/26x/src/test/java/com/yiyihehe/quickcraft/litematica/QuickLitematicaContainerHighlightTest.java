@@ -1,5 +1,7 @@
 package com.yiyihehe.quickcraft.litematica;
 
+import fi.dy.masa.litematica.config.Configs;
+import fi.dy.masa.malilib.config.IConfigDouble;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
@@ -16,6 +18,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @org.junit.jupiter.api.extension.ExtendWith(com.yiyihehe.quickcraft.QuickCraftMinecraftTestBootstrap.class)
 class QuickLitematicaContainerHighlightTest {
+
+    @Test
+    void verifierHighlightUsesTheLiveLitematicaAlpha() {
+        IConfigDouble option = Configs.InfoOverlays.OPTIONS.stream()
+                .filter(value -> List.of("verifierErrorHighlightAlpha", "verifierErrorHilightAlpha")
+                        .contains(value.getName()))
+                .map(IConfigDouble.class::cast)
+                .findFirst()
+                .orElseThrow();
+        double original = option.getDoubleValue();
+        try {
+            option.setDoubleValue(0.43);
+            assertThat(QuickLitematicaContainerHighlight.verifierHighlightAlpha()).isEqualTo(0.43f);
+            option.setDoubleValue(0.67);
+            assertThat(QuickLitematicaContainerHighlight.verifierHighlightAlpha()).isEqualTo(0.67f);
+        } finally {
+            option.setDoubleValue(original);
+        }
+    }
 
     @Test
     void scanKeepsGoodContainersAndPrunesInactiveFailures() throws Exception {

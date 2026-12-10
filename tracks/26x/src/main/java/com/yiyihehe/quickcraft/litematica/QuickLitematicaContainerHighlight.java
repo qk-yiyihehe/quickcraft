@@ -12,7 +12,7 @@ import fi.dy.masa.litematica.world.SchematicWorldHandler;
 import fi.dy.masa.malilib.config.IConfigDouble;
 import fi.dy.masa.malilib.util.data.Color4f;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.AbstractLevelRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -322,7 +322,7 @@ public final class QuickLitematicaContainerHighlight {
         }
     }
 
-    private static void renderWorld(LevelRenderContext context) {
+    private static void renderWorld(AbstractLevelRenderContext context) {
         Minecraft client = Minecraft.getInstance();
         long started = debug != null && client.level != null ? System.nanoTime() : 0L;
         if (started != 0L) {
@@ -341,7 +341,7 @@ public final class QuickLitematicaContainerHighlight {
         Vec3 cameraPos = context.levelState().cameraRenderState.pos;
         int maxDistance = (client.options.renderDistance().get() + 2) * 16;
         Color4f selectedColor = QuickCraftConfigs.ProjectionTools.PROJECTION_CONTAINER_HIGHLIGHT_COLOR.getColor();
-        float verifierAlpha = (float) VerifierHighlight.ALPHA.getDoubleValue();
+        float verifierAlpha = verifierHighlightAlpha();
         QuickLitematicaContainerHighlightAccess.renderHighlights(
                 client,
                 positions,
@@ -355,13 +355,20 @@ public final class QuickLitematicaContainerHighlight {
         }
     }
 
+    static float verifierHighlightAlpha() {
+        IConfigDouble alpha = VerifierHighlight.ALPHA;
+        return alpha == null ? 0.2f : (float) alpha.getDoubleValue();
+    }
+
     private static final class VerifierHighlight {
-        // Litematica 0.29.2 修正了字段名，存档配置键仍保留旧拼写。首次绘制时查找配置项，之后读取实时值。
-        private static final IConfigDouble ALPHA = Configs.InfoOverlays.OPTIONS.stream()
-                .filter(option -> option.getName().equals("verifierErrorHilightAlpha") && option instanceof IConfigDouble)
+        // 0.30.0 改正了配置键的拼写，旧版 Litematica 仍使用旧键。
+        private static final @Nullable IConfigDouble ALPHA = Configs.InfoOverlays.OPTIONS.stream()
+                .filter(option -> option.getName().equals("verifierErrorHighlightAlpha")
+                        || option.getName().equals("verifierErrorHilightAlpha"))
+                .filter(IConfigDouble.class::isInstance)
                 .map(IConfigDouble.class::cast)
                 .findFirst()
-                .orElseThrow(() -> new IllegalStateException("Missing Litematica verifierErrorHilightAlpha option"));
+                .orElse(null);
     }
 
     record ProjectedContainer(BlockPos pos, Block block) {

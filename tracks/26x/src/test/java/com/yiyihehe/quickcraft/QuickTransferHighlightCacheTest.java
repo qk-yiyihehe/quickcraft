@@ -83,8 +83,8 @@ class QuickTransferHighlightCacheTest {
         private final org.mockito.MockedStatic<Minecraft> minecraft = mockStatic(Minecraft.class);
         private final Minecraft client = mock(Minecraft.class, RETURNS_DEEP_STUBS);
         private final SimpleContainer inventory = new SimpleContainer(2);
-        private final Slot first = new Slot(inventory, 0, 0, 0);
-        private final Slot second = new Slot(inventory, 1, 18, 0);
+        private final Slot first = QuickCraftInventoryTestAccess.slot(inventory, 0, 0, 0);
+        private final Slot second = QuickCraftInventoryTestAccess.slot(inventory, 1, 18, 0);
         private final TestHandler handler = new TestHandler(List.of(first, second));
         private final AbstractContainerScreen<?> screen = mock(
                 AbstractContainerScreen.class,

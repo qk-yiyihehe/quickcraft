@@ -3,7 +3,6 @@ package com.yiyihehe.quickcraft;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.crafting.QuickCraftMouseCraftLayout;
 import com.yiyihehe.quickcraft.crafting.QuickCraftRecipeLockAccess;
-import com.yiyihehe.quickcraft.mixin.CreativeInventoryScreenInvoker;
 import com.yiyihehe.quickcraft.mixin.CreativeSlotAccessor;
 import com.yiyihehe.quickcraft.mixin.HandledScreenAccessor;
 import fi.dy.masa.malilib.hotkeys.IKeybind;
@@ -555,7 +554,8 @@ public final class QuickTransfer implements ClientModInitializer {
             return true;
         }
 
-        ((CreativeInventoryScreenInvoker) screen).quickcraft$invokeOnMouseClick(
+        QuickGuiAccess.clickCreativeSlot(
+                screen,
                 slot,
                 slot.index,
                 0,

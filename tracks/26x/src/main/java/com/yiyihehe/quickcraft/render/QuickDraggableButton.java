@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.render;
 
+import com.yiyihehe.quickcraft.QuickGuiAccess;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.yiyihehe.quickcraft.QuickCraftKeyBindings;
 import com.yiyihehe.quickcraft.QuickClientScreenAccess;
@@ -12,10 +13,9 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
 
 /** 保留正常点击，把 Shift 配合鼠标的操作用于调整布局。 */
-public class QuickDraggableButton extends Button {
+public class QuickDraggableButton extends QuickGuiAccess.CustomButton {
     public enum PositionKey {
         CONTAINER_LOCK("containerLock"), INVENTORY_LOCK("inventoryLock"), BACKPACK_LOCK("backpackLock"), QUICK_STASH(
                 "quickStash"), PORTABLE_STORAGE("portableStorage"), INVENTORY_SHULKER_STASH("inventoryShulkerStash"),
@@ -134,7 +134,7 @@ public class QuickDraggableButton extends Button {
     }
 
     @Override
-    protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+    protected void extractQuickCraft(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         this.extractDefaultSprite(graphics);
         this.extractDefaultLabel(graphics.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE));
     }
@@ -156,8 +156,8 @@ public class QuickDraggableButton extends Button {
             this.setY(y);
             return;
         }
-        this.setX(Mth.clamp(x, 0, Math.max(0, screen.width - this.getWidth())));
-        this.setY(Mth.clamp(y, 0, Math.max(0, screen.height - this.getHeight())));
+        this.setX(Math.clamp(x, 0, Math.max(0, screen.width - this.getWidth())));
+        this.setY(Math.clamp(y, 0, Math.max(0, screen.height - this.getHeight())));
     }
 
     private static Screen currentScreen(Minecraft client) {

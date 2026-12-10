@@ -1,11 +1,11 @@
 package com.yiyihehe.quickcraft.malilib;
 
+import com.yiyihehe.quickcraft.QuickMalilibGuiAccess;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.yiyihehe.quickcraft.QuickCraftKeyBindings;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.mixin.MalilibGuiListAccessor;
 import com.yiyihehe.quickcraft.mixin.MalilibWidgetContainerInvoker;
-import com.yiyihehe.quickcraft.mixin.MalilibWidgetListAccessor;
 import fi.dy.masa.malilib.gui.GuiBase;
 import fi.dy.masa.malilib.gui.button.ButtonGeneric;
 import fi.dy.masa.malilib.gui.widgets.WidgetBase;
@@ -202,13 +202,11 @@ public final class QuickCraftMovableButton extends ButtonGeneric {
             var result = new ArrayList<QuickCraftMovableButton>();
             if (this.gui instanceof MalilibGuiListAccessor listGui) {
                 var list = listGui.quickcraft$getListWidget();
-                if (list instanceof MalilibWidgetListAccessor entries) {
-                    for (var row : entries.quickcraft$getVisibleEntries()) {
-                        this.addButtons(result, ((MalilibWidgetContainerInvoker) row).quickcraft$getSubWidgets());
-                    }
+                for (var row : QuickMalilibGuiAccess.visibleEntries(list)) {
+                    this.addButtons(result, ((MalilibWidgetContainerInvoker) row).quickcraft$getSubWidgets());
                 }
             }
-            this.addButtons(result, ((QuickCraftGuiButtonAccess) this.gui).quickcraft$getButtons());
+            this.addButtons(result, QuickMalilibGuiAccess.buttons(this.gui));
             return result;
         }
 

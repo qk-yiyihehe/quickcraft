@@ -31,7 +31,7 @@ class QuickLitematicaPreviewFluidsTest {
             BlockPos pos = new BlockPos(-7, 19, 32);
             var water = Fluids.WATER.defaultFluidState();
             BlockGetter view = mock(BlockGetter.class);
-            when(view.getFluidState(any(BlockPos.class))).thenReturn(Fluids.FLOWING_WATER.defaultFluidState());
+            when(view.getFluidState(any(BlockPos.class))).thenReturn(QuickLitematicaPreviewFluidTestAccess.flowingWater());
             var culling = new QuickLitematicaPreviewFluids();
             assertThat(culling.skipEnclosed(view, pos, water)).isTrue();
             for (Direction exposed : Direction.values()) {

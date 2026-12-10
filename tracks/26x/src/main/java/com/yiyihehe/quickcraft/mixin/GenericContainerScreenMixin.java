@@ -1,7 +1,6 @@
 package com.yiyihehe.quickcraft.mixin;
 
 import com.yiyihehe.quickcraft.render.QuickContainerButtons;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.network.chat.Component;
@@ -24,13 +23,7 @@ public abstract class GenericContainerScreenMixin extends AbstractContainerScree
     }
 
     @Inject(method = "extractBackground", at = @At("HEAD"))
-    private void quickcraft$addLockButton(
-            GuiGraphicsExtractor context,
-            int mouseX,
-            int mouseY,
-            float delta,
-            CallbackInfo ci
-    ) {
+    private void quickcraft$addLockButton(CallbackInfo ci) {
         this.quickcraft$buttons.sync(
                 this,
                 this.minecraft,

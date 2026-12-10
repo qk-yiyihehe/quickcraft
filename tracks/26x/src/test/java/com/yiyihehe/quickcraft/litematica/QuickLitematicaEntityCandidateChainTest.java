@@ -8,6 +8,8 @@ import fi.dy.masa.litematica.schematic.placement.SubRegionPlacement;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.NonNullList;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.nbt.CompoundTag;
@@ -157,6 +159,9 @@ class QuickLitematicaEntityCandidateChainTest {
         Minecraft client = mock(Minecraft.class);
         client.player = mock(LocalPlayer.class);
         client.level = mock(ClientLevel.class);
+        Inventory inventory = mock(Inventory.class);
+        when(client.player.getInventory()).thenReturn(inventory);
+        when(inventory.getNonEquipmentItems()).thenReturn(NonNullList.create());
         when(client.level.registryAccess()).thenReturn(
                 net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(
                         net.minecraft.core.registries.BuiltInRegistries.REGISTRY

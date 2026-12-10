@@ -1,10 +1,12 @@
 package com.yiyihehe.quickcraft.litematica;
 
+import com.yiyihehe.quickcraft.QuickMalilibGuiAccess;
 import com.yiyihehe.quickcraft.compat.voidwarehouse.QuickLitematicaVoidWarehouseMaterials.MaterialTargets;
 import com.yiyihehe.quickcraft.QuickMaterialCollector;
-import com.yiyihehe.quickcraft.malilib.QuickCraftGuiButtonAccess;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
+import com.yiyihehe.quickcraft.malilib.QuickCraftMovableButton;
 import fi.dy.masa.litematica.gui.GuiSchematicLoad;
+import fi.dy.masa.litematica.gui.widgets.WidgetSchematicBrowser;
 import fi.dy.masa.litematica.materials.MaterialListBase;
 import fi.dy.masa.litematica.materials.MaterialListEntry;
 import fi.dy.masa.litematica.schematic.LitematicaSchematic;
@@ -40,6 +42,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
+import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -53,6 +56,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * 给 Litematica 的加载原理图页面补一个“容器材料列表”。
@@ -123,9 +127,31 @@ public final class QuickLitematicaContainerMaterials {
         return QuickCraftConfigs.isLitematicaContainerMaterialListButtonVisible();
     }
 
+    public static @Nullable QuickCraftMovableButton addLoadScreenButton(
+            GuiSchematicLoad gui, Supplier<WidgetSchematicBrowser> browser
+    ) {
+        if (!shouldShowButton()) {
+            return null;
+        }
+
+        String label = StringUtils.translate(BUTTON_KEY);
+        int buttonWidth = gui.getStringWidth(label) + 10;
+        ButtonPlacement placement = getButtonPlacement(gui, buttonWidth);
+        var button = new QuickCraftMovableButton(
+                "litematica.schematicLoad.containerMaterials", placement.x(), placement.y(), buttonWidth, 20, label
+        );
+        button.place(gui, placement.x(), placement.y());
+        button.setHoverStrings(StringUtils.translate(BUTTON_HOVER_KEY));
+        gui.addButton(button, QuickMalilibGuiAccess.action((clickedButton, mouseButton) -> {
+            WidgetSchematicBrowser listWidget = browser.get();
+            openForEntry(gui, listWidget != null ? listWidget.getLastSelectedEntry() : null);
+        }));
+        return button;
+    }
+
     public static ButtonPlacement getButtonPlacement(GuiSchematicLoad gui, int buttonWidth) {
         int y = gui.getScreenHeight() - 26;
-        List<ButtonBase> buttons = ((QuickCraftGuiButtonAccess) (Object) gui).quickcraft$getButtons();
+        List<ButtonBase> buttons = QuickMalilibGuiAccess.buttons(gui);
         ButtonBase mainMenuButton = buttons.stream().filter(button -> button.getY() == y)
                 // 原版主菜单按钮固定在距右边缘 10 px 的位置。
                 .filter(button -> button.getX() + button.getWidth() == gui.getScreenWidth() - 10).reduce(

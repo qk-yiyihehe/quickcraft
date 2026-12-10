@@ -41,16 +41,11 @@ public final class QuickLitematicaPreviewRenderTypes implements AutoCloseable {
     }
 
     PreparedRenderType canonicalize(RenderType source, PreparedRenderType prepared, Matrix4f modelView) {
-        var scissor = prepared.scissorState();
         MaterialKey key = new MaterialKey(
                 source,
                 new Matrix4f(modelView),
                 List.copyOf(prepared.textures()),
-                scissor.enabled(),
-                scissor.enabled() ? scissor.x() : 0,
-                scissor.enabled() ? scissor.y() : 0,
-                scissor.enabled() ? scissor.width() : 0,
-                scissor.enabled() ? scissor.height() : 0
+                QuickLitematicaPreviewScissorAccess.materialScissor(prepared)
         );
         PreparedRenderType existing = this.materials.putIfAbsent(key, prepared);
         if (existing == null) {
@@ -133,11 +128,7 @@ public final class QuickLitematicaPreviewRenderTypes implements AutoCloseable {
             RenderType source,
             Matrix4f modelView,
             List<PreparedRenderType.Texture> textures,
-            boolean scissorEnabled,
-            int x,
-            int y,
-            int width,
-            int height
+            List<Integer> scissor
     ) {
     }
 }

@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.gui;
 
+import com.yiyihehe.quickcraft.QuickMalilibGuiAccess;
 import com.yiyihehe.quickcraft.QuickCraft;
 import com.yiyihehe.quickcraft.QuickClientScreenAccess;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
@@ -394,12 +395,12 @@ public class QuickCraftConfigScreen extends GuiConfigsBase {
                             20,
                             EXPANDED_GROUPS.contains(grouped.group) ? "[-]" : "§c[+]"
                     ).setRenderDefaultBackground(false);
-                    this.addButton(expandButton, (button, mouseButton) -> {
+                    this.addButton(expandButton, QuickMalilibGuiAccess.action((button, mouseButton) -> {
                         if (!EXPANDED_GROUPS.remove(grouped.group)) {
                             EXPANDED_GROUPS.add(grouped.group);
                         }
                         parent.refreshEntries();
-                    });
+                    }));
                 }
             }
         }
@@ -422,7 +423,7 @@ public class QuickCraftConfigScreen extends GuiConfigsBase {
                         (fi.dy.masa.malilib.config.IConfigResettable) config,
                         edit
                 );
-                edit.setActionListener((button, mouse) -> edit.openEditor());
+                edit.setActionListener(QuickMalilibGuiAccess.action((button, mouse) -> edit.openEditor()));
                 return;
             }
             boolean container = config == QuickCraftConfigs.ProjectionTools.GLOBAL_CONTAINER_REPLACEMENTS;
@@ -443,10 +444,10 @@ public class QuickCraftConfigScreen extends GuiConfigsBase {
             edit.setEnabled(net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("litematica"));
             this.addButton(
                     edit,
-                    (button, mouse) -> com.yiyihehe.quickcraft.QuickCraft.openGlobalProjectionReplacements(
+                    QuickMalilibGuiAccess.action((button, mouse) -> com.yiyihehe.quickcraft.QuickCraft.openGlobalProjectionReplacements(
                             (Screen) this.host,
                             container
-                    )
+                    ))
             );
         }
 

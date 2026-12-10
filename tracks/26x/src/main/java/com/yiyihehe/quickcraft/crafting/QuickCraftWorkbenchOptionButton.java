@@ -1,8 +1,8 @@
 package com.yiyihehe.quickcraft.crafting;
 
+import com.yiyihehe.quickcraft.QuickGuiAccess;
 import com.yiyihehe.quickcraft.render.QuickCompactIconButton;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -82,6 +82,6 @@ public final class QuickCraftWorkbenchOptionButton extends QuickCompactIconButto
     @Override
     protected void extractIcon(GuiGraphicsExtractor graphics, int x, int y, boolean hovered) {
         Identifier icon = this.iconState.getAsBoolean() ? this.onIcon : this.offIcon;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, icon, x, y, 0.0F, 0.0F, 10, 10, 10, 10);
+        QuickGuiAccess.blit(graphics, icon, x, y, 0.0F, 0.0F, 10, 10, 10, 10);
     }
 }

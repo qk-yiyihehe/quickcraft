@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.render;
 
+import net.fabricmc.fabric.api.client.rendering.v1.level.AbstractLevelRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShapeRenderer;
@@ -15,13 +16,13 @@ final class QuickContainerFillStatusAccess {
     private QuickContainerFillStatusAccess() {}
 
     static void renderWorld(
-            LevelRenderContext context,
+            AbstractLevelRenderContext renderContext,
             Minecraft client,
             Vec3 camera,
             Map<QuickContainerFillStatus.Target, QuickContainerFillStatus.Marker> markers,
             double maxDistanceSquared
     ) {
-        if (context.poseStack() == null) {
+        if (!(renderContext instanceof LevelRenderContext context) || context.poseStack() == null) {
             return;
         }
         context.poseStack().pushPose();

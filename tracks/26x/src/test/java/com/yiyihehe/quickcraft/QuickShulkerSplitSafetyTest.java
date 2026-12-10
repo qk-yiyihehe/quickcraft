@@ -191,8 +191,11 @@ class QuickShulkerSplitSafetyTest {
                 Minecraft.class
         );
         method.setAccessible(true);
-        try (var minecraft = mockStatic(Minecraft.class); var fabric = mockStatic(FabricLoader.class)) {
+        try (var minecraft = mockStatic(Minecraft.class);
+                var fabric = mockStatic(FabricLoader.class);
+                var screens = mockStatic(QuickClientScreenAccess.class)) {
             minecraft.when(Minecraft::getInstance).thenReturn(fixture.client);
+            screens.when(() -> QuickClientScreenAccess.currentScreen(fixture.client)).thenReturn(null);
             FabricLoader loader = mock(FabricLoader.class);
             when(loader.isModLoaded("quickshulker")).thenReturn(true);
             fabric.when(FabricLoader::getInstance).thenReturn(loader);
@@ -219,8 +222,11 @@ class QuickShulkerSplitSafetyTest {
         method.setAccessible(true);
         AbstractContainerScreen<?> screen = mock(AbstractContainerScreen.class);
         when(screen.getMenu()).thenReturn(fixture.handler);
-        try (var minecraft = mockStatic(Minecraft.class); var fabric = mockStatic(FabricLoader.class)) {
+        try (var minecraft = mockStatic(Minecraft.class);
+                var fabric = mockStatic(FabricLoader.class);
+                var screens = mockStatic(QuickClientScreenAccess.class)) {
             minecraft.when(Minecraft::getInstance).thenReturn(fixture.client);
+            screens.when(() -> QuickClientScreenAccess.currentScreen(fixture.client)).thenReturn(null);
             FabricLoader loader = mock(FabricLoader.class);
             when(loader.isModLoaded("quickshulker")).thenReturn(true);
             fabric.when(FabricLoader::getInstance).thenReturn(loader);
@@ -243,8 +249,11 @@ class QuickShulkerSplitSafetyTest {
                 Minecraft.class
         );
         method.setAccessible(true);
-        try (var minecraft = mockStatic(Minecraft.class); var fabric = mockStatic(FabricLoader.class)) {
+        try (var minecraft = mockStatic(Minecraft.class);
+                var fabric = mockStatic(FabricLoader.class);
+                var screens = mockStatic(QuickClientScreenAccess.class)) {
             minecraft.when(Minecraft::getInstance).thenReturn(fixture.client);
+            screens.when(() -> QuickClientScreenAccess.currentScreen(fixture.client)).thenReturn(null);
             FabricLoader loader = mock(FabricLoader.class);
             when(loader.isModLoaded("quickshulker")).thenReturn(true);
             fabric.when(FabricLoader::getInstance).thenReturn(loader);
@@ -367,11 +376,11 @@ class QuickShulkerSplitSafetyTest {
         }
 
         private void addTestSlot(SimpleContainer inventory, int index) {
-            addSlot(new Slot(inventory, index, 0, 0));
+            addSlot(QuickCraftInventoryTestAccess.slot(inventory, index, 0, 0));
         }
 
         private void addPlayerSlot(Inventory inventory, int index) {
-            addSlot(new Slot(inventory, index, 0, 0));
+            addSlot(QuickCraftInventoryTestAccess.slot(inventory, index, 0, 0));
         }
 
         @Override

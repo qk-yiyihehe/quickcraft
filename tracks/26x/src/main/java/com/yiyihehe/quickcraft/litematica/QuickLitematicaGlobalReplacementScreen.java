@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.litematica;
 
+import com.yiyihehe.quickcraft.QuickMalilibGuiAccess;
 import fi.dy.masa.malilib.gui.GuiBase;
 import fi.dy.masa.malilib.gui.button.ButtonGeneric;
 import fi.dy.masa.malilib.render.RenderUtils;
@@ -70,11 +71,11 @@ public final class QuickLitematicaGlobalReplacementScreen extends QuickLitematic
                 20,
                 StringUtils.translate("quickcraft.litematica.global.add")
         );
-        this.addButton(add, (button, mouse) -> {
+        this.addButton(add, QuickMalilibGuiAccess.action((button, mouse) -> {
             this.rows.add(new Draft(ItemStack.EMPTY, null));
             this.first = pageStart(this.rows.size() - 1, this.rows.size(), this.visibleRows());
             this.initGui();
-        });
+        }));
         for (int index = this.first; index < Math.min(this.rows.size(), this.first + this.visibleRows()); index++) {
             var row = this.rows.get(index);
             int y = 68 + (index - this.first) * 30;
@@ -87,26 +88,26 @@ public final class QuickLitematicaGlobalReplacementScreen extends QuickLitematic
                     22,
                     StringUtils.translate("quickcraft.litematica.global.delete")
             );
-            this.addButton(remove, (button, mouse) -> {
+            this.addButton(remove, QuickMalilibGuiAccess.action((button, mouse) -> {
                 if (!row.savedSource.isEmpty()) {
                     QuickLitematicaGlobalReplacements.set(row.savedSource, null, this.scope);
                 }
                 this.rows.remove(row);
                 this.initGui();
-            });
+            }));
         }
         var previous = new ButtonGeneric(this.panelX(), this.height - 30, 38, 20, "<");
         previous.setEnabled(this.first > 0);
-        this.addButton(previous, (button, mouse) -> {
+        this.addButton(previous, QuickMalilibGuiAccess.action((button, mouse) -> {
             this.first -= this.visibleRows();
             this.initGui();
-        });
+        }));
         var next = new ButtonGeneric(this.panelX() + 42, this.height - 30, 38, 20, ">");
         next.setEnabled(this.first + this.visibleRows() < this.rows.size());
-        this.addButton(next, (button, mouse) -> {
+        this.addButton(next, QuickMalilibGuiAccess.action((button, mouse) -> {
             this.first += this.visibleRows();
             this.initGui();
-        });
+        }));
         var back = new ButtonGeneric(
                 this.panelX() + this.panelWidth() - 70,
                 this.height - 30,
@@ -114,7 +115,7 @@ public final class QuickLitematicaGlobalReplacementScreen extends QuickLitematic
                 20,
                 StringUtils.translate("quickcraft.litematica.global.back")
         );
-        this.addButton(back, (button, mouse) -> GuiBase.openGui(this.getParent()));
+        this.addButton(back, QuickMalilibGuiAccess.action((button, mouse) -> GuiBase.openGui(this.getParent())));
     }
 
     private void addChoiceButton(Draft row, boolean source, int x, int y) {
@@ -130,7 +131,7 @@ public final class QuickLitematicaGlobalReplacementScreen extends QuickLitematic
             label = "      " + this.font.plainSubstrByWidth(stack.getHoverName().getString(), this.columnWidth() - 38);
         }
         var choice = new ButtonGeneric(x, y, this.columnWidth(), 22, label);
-        this.addButton(choice, (button, mouse) -> this.pick(row, source));
+        this.addButton(choice, QuickMalilibGuiAccess.action((button, mouse) -> this.pick(row, source)));
     }
 
     @Override

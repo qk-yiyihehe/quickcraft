@@ -1,7 +1,7 @@
 package com.yiyihehe.quickcraft.render;
 
+import com.yiyihehe.quickcraft.QuickGuiAccess;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -34,6 +34,6 @@ public final class QuickContainerLockButton extends QuickCompactIconButton {
     @Override
     protected void extractIcon(GuiGraphicsExtractor context, int x, int y, boolean hovered) {
         Identifier icon = this.locked.getAsBoolean() ? LOCK_ICON : UNLOCK_ICON;
-        context.blit(RenderPipelines.GUI_TEXTURED, icon, x, y, 0.0F, 0.0F, 10, 10, 10, 10);
+        QuickGuiAccess.blit(context, icon, x, y, 0.0F, 0.0F, 10, 10, 10, 10);
     }
 }

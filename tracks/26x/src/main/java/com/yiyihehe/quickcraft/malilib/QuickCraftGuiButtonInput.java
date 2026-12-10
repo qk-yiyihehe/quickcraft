@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.malilib;
 
+import com.yiyihehe.quickcraft.QuickGuiAccess;
 import com.yiyihehe.quickcraft.QuickCraftKeyBindings;
 import fi.dy.masa.malilib.gui.GuiBase;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
@@ -24,7 +25,7 @@ final class QuickCraftGuiButtonInput {
                 ScreenMouseEvents.allowMouseRelease(screen).register(
                         (shown, event) -> !editor.release(event.x(), event.y(), event.button())
                 );
-                ScreenEvents.beforeExtract(screen).register((shown, graphics, x, y, delta) -> {
+                QuickGuiAccess.beforeScreenExtract(screen, (x, y) -> {
                     if (editor.isDragging()) {
                         editor.drag(x, y, QuickCraftKeyBindings.isLeftMouseButtonDown(client));
                     }

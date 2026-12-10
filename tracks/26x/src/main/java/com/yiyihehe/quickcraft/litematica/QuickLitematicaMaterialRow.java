@@ -4,7 +4,7 @@ import com.yiyihehe.quickcraft.malilib.QuickCraftMovableButton;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.yiyihehe.quickcraft.mixin.MalilibGuiListAccessor;
 import com.yiyihehe.quickcraft.mixin.MalilibWidgetContainerInvoker;
-import com.yiyihehe.quickcraft.mixin.MalilibWidgetListAccessor;
+import com.yiyihehe.quickcraft.QuickMalilibGuiAccess;
 import com.yiyihehe.quickcraft.litematica.QuickLitematicaMaterialGui.Context;
 
 import com.yiyihehe.quickcraft.litematica.QuickLitematicaMaterialReplacementScreen;
@@ -82,7 +82,7 @@ public final class QuickLitematicaMaterialRow {
                 StringUtils.translate("quickcraft.litematica.tooltip.material_replace"),
                 StringUtils.translate("quickcraft.litematica.tooltip.batch_select")
         );
-        this.owner.quickcraft$addButton(button, (clicked, mouseButton) -> {
+        this.owner.quickcraft$addButton(button, QuickMalilibGuiAccess.action((clicked, mouseButton) -> {
             if (com.yiyihehe.quickcraft.QuickClientScreenAccess.currentScreen(Minecraft.getInstance()) != null) {
                 QuickLitematicaMaterialReplacementScreen.open(
                         com.yiyihehe.quickcraft.QuickClientScreenAccess.currentScreen(Minecraft.getInstance()),
@@ -90,7 +90,7 @@ public final class QuickLitematicaMaterialRow {
                         this.quickcraft$createReplacementBinding(materialList)
                 );
             }
-        });
+        }));
 
         if (this.quickcraft$hasReplacement(materialList)) {
             String clearLabel = StringUtils.translate("quickcraft.litematica.button.material_replace_clear_list");
@@ -106,9 +106,9 @@ public final class QuickLitematicaMaterialRow {
             clearButton.setHoverStrings(
                     StringUtils.translate("quickcraft.litematica.tooltip.material_replace_clear_list")
             );
-            this.owner.quickcraft$addButton(clearButton, (clicked, mouseButton) -> {
+            this.owner.quickcraft$addButton(clearButton, QuickMalilibGuiAccess.action((clicked, mouseButton) -> {
                 this.quickcraft$clearReplacement(materialList);
-            });
+            }));
         }
         button.placeInRow(x, y, width, height);
     }
@@ -149,7 +149,7 @@ public final class QuickLitematicaMaterialRow {
     private static boolean setSelectionAt(GuiMaterialList gui, int mouseX, int mouseY, boolean selected) {
         var list = gui.getMaterialList();
         var widget = ((MalilibGuiListAccessor) gui).quickcraft$getListWidget();
-        for (var row : ((MalilibWidgetListAccessor) widget).quickcraft$getVisibleEntries()) {
+        for (var row : QuickMalilibGuiAccess.visibleEntries(widget)) {
             if (row.isMouseOver(mouseX, mouseY) && row.getEntry() instanceof MaterialListEntry entry) {
                 ItemStack stack = entry.getStack();
                 if (!(list instanceof QuickLitematicaContainerMaterials.ContainerReplacementBindingSource) && !(stack

@@ -50,8 +50,6 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.OptionalDouble;
 import java.util.function.Consumer;
 
 /**
@@ -73,7 +71,7 @@ public final class QuickLitematicaPreviewAccess {
     }
 
     public static String getCacheRenderMarker() {
-        return "quickcraft-model-mesh-v20-api-audit-stable-path-content-resource-signature-dynamic-render-state-mc26.3-ctm-overlay-equipment-v1";
+        return "quickcraft-model-mesh-v20-api-audit-stable-path-content-resource-signature-dynamic-render-state-" + QuickLitematicaPreviewGpuAccess.cacheVersion() + "-ctm-overlay-equipment-v1";
     }
 
     static String structureFingerprint(fi.dy.masa.litematica.schematic.LitematicaSchematic schematic) {
@@ -206,10 +204,7 @@ public final class QuickLitematicaPreviewAccess {
                     com.mojang.blaze3d.vertex.MeshData.SortState translucentSort = null;
                     if (layerMesh.needsTranslucentSorting()) {
                         try (var phase = QuickLitematicaPreviewLog.phase("GPU层透明排序")) {
-                            translucentSort = built.sortQuads(
-                                    allocator,
-                                    points -> QuickLitematicaPreviewIndices.initialOrder(points.size())
-                            );
+                            translucentSort = QuickLitematicaPreviewGpuAccess.prepareSort(built, allocator, renderLayer);
                         }
                     }
 
@@ -226,15 +221,23 @@ public final class QuickLitematicaPreviewAccess {
                                     : 0),
                             built.vertexBuffer()
                     );
-                    customIndexBuffer = built.indexBuffer() != null;
-                    indexBuffer = customIndexBuffer ? RenderSystem.getDevice().createBuffer(
-                            () -> "QuickCraft preview indices",
-                            GpuBuffer.USAGE_INDEX | GpuBuffer.USAGE_COPY_DST,
-                            built.indexBuffer()
-                    )
-                            : RenderSystem.getSequentialBuffer(drawParameters.primitiveTopology()).getBuffer(
-                                    drawParameters.indexCount()
-                            );
+                    try (var generatedIndices = translucentSort != null && built.indexBuffer() == null
+                            ? translucentSort.buildSortedIndexBuffer(
+                                    allocator, points -> QuickLitematicaPreviewIndices.initialOrder(points.size())
+                            )
+                            : null) {
+                        ByteBuffer indices = generatedIndices == null ? built.indexBuffer() : generatedIndices.byteBuffer();
+                        customIndexBuffer = indices != null;
+                        indexBuffer = customIndexBuffer
+                                ? RenderSystem.getDevice().createBuffer(
+                                        () -> "QuickCraft preview indices",
+                                        GpuBuffer.USAGE_INDEX | GpuBuffer.USAGE_COPY_DST,
+                                        indices
+                                )
+                                : RenderSystem.getSequentialBuffer(drawParameters.primitiveTopology()).getBuffer(
+                                        drawParameters.indexCount()
+                                );
+                    }
                     IndexType indexType = customIndexBuffer ? drawParameters.indexType()
                             : RenderSystem.getSequentialBuffer(drawParameters.primitiveTopology()).type();
 
@@ -554,12 +557,8 @@ public final class QuickLitematicaPreviewAccess {
                         element.size(),
                         this.dynamicPreparationArmed
                 );
-                        RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                                () -> "QuickCraft preview",
-                                colorView,
-                                Optional.empty(),
-                                depthView,
-                                OptionalDouble.empty()
+                        RenderPass pass = QuickLitematicaPreviewGpuAccess.beginPass(
+                                () -> "QuickCraft preview", colorView, depthView
                         )) {
                     RenderSystem.bindDefaultUniforms(pass);
                     drawBuffers(layers, false, pass);
@@ -933,12 +932,8 @@ public final class QuickLitematicaPreviewAccess {
                         framebuffer.width,
                         true
                 );
-                        RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                                () -> "QuickCraft preview snapshot",
-                                framebuffer.getColorTextureView(),
-                                Optional.empty(),
-                                framebuffer.getDepthTextureView(),
-                                OptionalDouble.empty()
+                        RenderPass pass = QuickLitematicaPreviewGpuAccess.beginPass(
+                                () -> "QuickCraft preview snapshot", framebuffer.getColorTextureView(), framebuffer.getDepthTextureView()
                         )) {
                     RenderSystem.bindDefaultUniforms(pass);
                     drawBuffers(layers, false, pass);
@@ -976,7 +971,7 @@ public final class QuickLitematicaPreviewAccess {
                         width * height * pixelSize
                 );
                 resources.buffer(buffer::close);
-                device.createCommandEncoder().copyTextureToBuffer(texture, buffer, 0L, () -> {
+                QuickLitematicaPreviewGpuAccess.copyTextureToBuffer(texture, buffer, () -> {
                     ByteBuffer pixelData;
                     try (resources; var view = buffer.map(true, false)) {
                         var pixels = view.data();
@@ -1013,7 +1008,7 @@ public final class QuickLitematicaPreviewAccess {
                     } catch (Throwable failure) {
                         errorCallback.accept(failure);
                     }
-                }, 0);
+                });
 
             } catch (Throwable failure) {
                 resources.failed(failure, errorCallback);

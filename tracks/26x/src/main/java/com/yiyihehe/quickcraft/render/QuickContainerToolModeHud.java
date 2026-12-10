@@ -2,7 +2,6 @@ package com.yiyihehe.quickcraft.render;
 
 import com.yiyihehe.quickcraft.QuickClientScreenAccess;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -14,10 +13,10 @@ public final class QuickContainerToolModeHud {
     private QuickContainerToolModeHud() {}
 
     public static void initialize() {
-        HudElementRegistry.attachElementAfter(
+        QuickRenderEventsAccess.attachHudAfter(
                 VanillaHudElements.OVERLAY_MESSAGE,
                 Identifier.fromNamespaceAndPath("quickcraft", "container_tool_mode"),
-                (graphics, tickCounter) -> render(graphics)
+                QuickContainerToolModeHud::render
         );
     }
 

@@ -122,6 +122,17 @@
           "loader": { "compile": "0.19.3", "declared": ">=0.19.3" },
           "malilib": { "compile": "0.30.1", "declared": ">=0.30.1 <0.31.0" },
           "litematica": { "compile": "0.29.0", "declared": ">=0.29.0 <0.30.0" }
+        },
+        {
+          "project": "26.4",
+          "sourceRef": "main",
+          "sourceCommit": "422a1286d0625a3aad25cf411c511cec79dbf1ec",
+          "minecraft": "26.4",
+          "supportedMinecraft": "26.4",
+          "minecraftDeclared": "26.4",
+          "loader": { "compile": "0.20.1", "declared": ">=0.20.1" },
+          "malilib": { "compile": "0.31.0", "declared": ">=0.31.0 <0.32.0" },
+          "litematica": { "compile": "0.30.0", "declared": ">=0.30.0 <0.31.0" }
         }
       ]
     }

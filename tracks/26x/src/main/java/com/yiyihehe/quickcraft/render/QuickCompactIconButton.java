@@ -1,8 +1,8 @@
 package com.yiyihehe.quickcraft.render;
 
+import com.yiyihehe.quickcraft.QuickGuiAccess;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Tooltip;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
@@ -20,12 +20,12 @@ public abstract class QuickCompactIconButton extends QuickDraggableButton {
     }
 
     @Override
-    protected final void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
+    protected final void extractQuickCraft(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         boolean hovered = this.active && this.isMouseOver(mouseX, mouseY);
         boolean selected = this.isToggleSelected();
         int textureV = this.isPositionDragging() || (hovered && selected) ? SIZE * 2 : hovered || selected ? SIZE : 0;
-        graphics.blit(
-                RenderPipelines.GUI_TEXTURED,
+        QuickGuiAccess.blit(
+                graphics,
                 BACKGROUND_TEXTURE,
                 this.getX(),
                 this.getY(),

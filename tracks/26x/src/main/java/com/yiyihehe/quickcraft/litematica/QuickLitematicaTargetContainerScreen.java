@@ -1,11 +1,12 @@
 package com.yiyihehe.quickcraft.litematica;
 
+import com.yiyihehe.quickcraft.QuickMalilibGuiAccess;
+import com.yiyihehe.quickcraft.QuickGuiAccess;
 import com.mojang.blaze3d.platform.InputConstants;
 import fi.dy.masa.litematica.data.DataManager;
 import fi.dy.masa.litematica.schematic.LitematicaSchematic;
 import fi.dy.masa.malilib.gui.button.ButtonGeneric;
 import fi.dy.masa.malilib.util.StringUtils;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
@@ -90,16 +91,16 @@ final class QuickLitematicaTargetContainerScreen extends QuickLitematicaMaterial
         int saveWidth = this.getStringWidth(saveLabel) + 12;
         int x = (this.width - batchWidth - clearWidth - saveWidth - 8) / 2;
         this.batch = new ButtonGeneric(x, buttonY, batchWidth, 20, batchLabel);
-        this.addButton(this.batch, (button, mouseButton) -> this.openBatchEditor());
+        this.addButton(this.batch, QuickMalilibGuiAccess.action((button, mouseButton) -> this.openBatchEditor()));
         this.clear = new ButtonGeneric(x + batchWidth + 4, buttonY, clearWidth, 20, clearLabel);
-        this.addButton(this.clear, (button, mouseButton) -> {
+        this.addButton(this.clear, QuickMalilibGuiAccess.action((button, mouseButton) -> {
             this.selected.clear();
             this.refreshSelection();
-        });
+        }));
         var save = new ButtonGeneric(x + batchWidth + clearWidth + 8, buttonY, saveWidth, 20, saveLabel);
         this.addButton(
                 save,
-                (button, mouseButton) -> QuickLitematicaContainerMaterials.saveCopy(this.schematic, this.context)
+                QuickMalilibGuiAccess.action((button, mouseButton) -> QuickLitematicaContainerMaterials.saveCopy(this.schematic, this.context))
         );
         this.refreshSelection();
     }
@@ -332,8 +333,8 @@ final class QuickLitematicaTargetContainerScreen extends QuickLitematicaMaterial
             int width,
             int height
     ) {
-        drawContext.nativeContext.blit(
-                RenderPipelines.GUI_TEXTURED,
+        QuickGuiAccess.blit(
+                drawContext.nativeContext,
                 this.layout.texture(),
                 screenX,
                 screenY,
