@@ -4,11 +4,14 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.google.common.collect.ImmutableList;
 import com.yiyihehe.quickcraft.litematica.QuickLitematicaContainerMaterials;
+import com.yiyihehe.quickcraft.litematica.QuickLitematicaMaterialLists;
 import fi.dy.masa.litematica.materials.MaterialListBase;
 import fi.dy.masa.litematica.materials.MaterialListEntry;
 import java.util.List;
 import fi.dy.masa.litematica.materials.MaterialListHudRenderer;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
@@ -16,7 +19,16 @@ import org.spongepowered.asm.mixin.injection.At;
  * 避免两套蓝色高亮叠在一起。
  */
 @Mixin(value = MaterialListHudRenderer.class, remap = false)
-public class LitematicaMaterialListHudRendererMixin {
+public class LitematicaMaterialListHudRendererMixin implements QuickLitematicaMaterialLists.HudMaterialList {
+    @Shadow
+    @Final
+    protected MaterialListBase materialList;
+
+    @Override
+    public MaterialListBase quickcraft$getMaterialList() {
+        return this.materialList;
+    }
+
     @WrapOperation(
             method = "render",
             at = @At(

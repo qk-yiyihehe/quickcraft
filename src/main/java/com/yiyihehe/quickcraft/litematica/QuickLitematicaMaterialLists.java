@@ -1,9 +1,11 @@
 package com.yiyihehe.quickcraft.litematica;
 
 import com.yiyihehe.quickcraft.QuickMaterialCollector;
+import com.yiyihehe.quickcraft.mixin.LitematicaInfoHudAccessor;
 import fi.dy.masa.litematica.data.DataManager;
 import fi.dy.masa.litematica.materials.MaterialListBase;
 import fi.dy.masa.litematica.materials.MaterialListEntry;
+import fi.dy.masa.litematica.render.infohud.InfoHud;
 import fi.dy.masa.litematica.schematic.LitematicaSchematic;
 import fi.dy.masa.litematica.schematic.placement.SchematicPlacement;
 import net.minecraft.entity.player.PlayerEntity;
@@ -22,15 +24,39 @@ import java.util.List;
 public final class QuickLitematicaMaterialLists {
     private QuickLitematicaMaterialLists() {}
 
+    public interface HudMaterialList {
+        MaterialListBase quickcraft$getMaterialList();
+    }
+
     public static List<QuickMaterialCollector.MaterialRequest> getVisibleMaterialRequests(PlayerEntity player) {
         List<QuickMaterialCollector.MaterialRequest> requests = new ArrayList<>();
-        addRequests(DataManager.getMaterialList(), player, requests);
+        addRequests(getVisibleMaterialList(), player, requests);
 
         return requests;
     }
 
     public static boolean hasVisibleMaterialLists(PlayerEntity player) {
-        return isHudVisible(DataManager.getMaterialList());
+        return getVisibleMaterialList() != null;
+    }
+
+    private static MaterialListBase getVisibleMaterialList() {
+        MaterialListBase current = DataManager.getMaterialList();
+        if (current != null && current.getHudRenderer().getShouldRenderCustom()) {
+            return current;
+        }
+
+        // 切换维度会清空当前列表引用，仍在 HUD 中的渲染器持有已统计的列表。
+        InfoHud hud = InfoHud.getInstance();
+        if (!hud.isEnabled()) {
+            return null;
+        }
+        var renderers = ((LitematicaInfoHudAccessor) hud).quickcraft$getRenderers();
+        for (var renderer : renderers.reversed()) {
+            if (renderer instanceof HudMaterialList source && renderer.getShouldRenderCustom()) {
+                return source.quickcraft$getMaterialList();
+            }
+        }
+        return null;
     }
 
     public static int getCollectorSuccessColor() {
@@ -46,7 +72,7 @@ public final class QuickLitematicaMaterialLists {
             PlayerEntity player,
             List<QuickMaterialCollector.MaterialRequest> requests
     ) {
-        if (!isHudVisible(materialList)) {
+        if (materialList == null) {
             return;
         }
 
@@ -136,9 +162,5 @@ public final class QuickLitematicaMaterialLists {
 
     private static String sanitizeContextPart(String value) {
         return value == null ? "" : value.replace("||", "");
-    }
-
-    private static boolean isHudVisible(MaterialListBase materialList) {
-        return materialList != null && materialList.getHudRenderer().getShouldRenderCustom();
     }
 }
