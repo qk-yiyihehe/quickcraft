@@ -10,8 +10,8 @@ import net.minecraft.registry.RegistryWrapper;
  * 1.21 村民交易物品序列化与界面星标颜色适配。
  */
 public final class QuickTradeAccess {
-    public static int getFavoriteStarColor() {
-        return 0xFFE066;
+    public static int getFavoriteStarColor(boolean global) {
+        return global ? 0xC77DFF : 0xFFE066;
     }
 
     public static String encodeStack(ItemStack stack, RegistryWrapper.WrapperLookup registryLookup) {

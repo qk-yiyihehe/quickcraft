@@ -12,8 +12,8 @@ import net.minecraft.registry.RegistryWrapper;
  * 1.21.8+ 村民交易物品 Codec 序列化与 ARGB 星标颜色适配。
  */
 public final class QuickTradeAccess {
-    public static int getFavoriteStarColor() {
-        return 0xFFFFE066;
+    public static int getFavoriteStarColor(boolean global) {
+        return global ? 0xFFC77DFF : 0xFFFFE066;
     }
 
     public static String encodeStack(ItemStack stack, RegistryWrapper.WrapperLookup registryLookup) {

@@ -47,6 +47,10 @@ public final class QuickPersistentState {
         loadCurrentProfileState(client);
     }
 
+    static boolean hasCurrentProfile() {
+        return currentStateFile != null;
+    }
+
     public static void saveCurrentProfileState() {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.level == null || currentStateFile == null) {

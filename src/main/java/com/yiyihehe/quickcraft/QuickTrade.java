@@ -66,6 +66,7 @@ public final class QuickTrade implements ClientModInitializer {
     private static final double CONTINUOUS_TRADE_SCAN_RADIUS = 4.5;
 
     private static final Map<String, List<FavoriteTrade>> FAVORITE_TRADES = new HashMap<>();
+    private static final List<FavoriteTrade> GLOBAL_FAVORITE_TRADES = new ArrayList<>();
     private static final Set<String> CONTINUOUS_HANDLED_MERCHANTS = new HashSet<>();
     private static final Map<String, Integer> MERCHANT_OPEN_BACKOFF = new HashMap<>();
     private static boolean lastUseDown;
@@ -144,6 +145,36 @@ public final class QuickTrade implements ClientModInitializer {
         return false;
     }
 
+    public static boolean handleGlobalFavoriteHotkey() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (!QuickCraftConfigs.isFavoriteTradeEnabled() || !(client.currentScreen instanceof MerchantScreen screen)) {
+            return false;
+        }
+
+        var window = client.getWindow();
+        double mouseX = client.mouse.getX() * window.getScaledWidth() / window.getWidth();
+        double mouseY = client.mouse.getY() * window.getScaledHeight() / window.getHeight();
+        int tradeIndex = findVisibleTradeIndexAt(screen, mouseX, mouseY);
+        if (tradeIndex < 0) {
+            return false;
+        }
+
+        QuickPersistentState.onClientTick(client);
+        if (!QuickPersistentState.hasCurrentProfile()) {
+            return false;
+        }
+
+        TradeOffer offer = getOffer(screen.getScreenHandler().getRecipes(), tradeIndex);
+        if (offer == null) {
+            return false;
+        }
+
+        toggleFavorite(GLOBAL_FAVORITE_TRADES, offer);
+        refreshTradeOrder(screen, true);
+        QuickPersistentState.saveCurrentProfileState();
+        return true;
+    }
+
     public static void prepareTradeOrder(MerchantScreen screen) {
         QuickContainerLock.runForAction(QuickSlotLockAction.TRADE, () -> prepareTradeOrderWithSlotPolicy(screen));
     }
@@ -168,7 +199,8 @@ public final class QuickTrade implements ClientModInitializer {
                 offers,
                 originalOffers,
                 displayOrder.displayToServerIndex(),
-                displayOrder.favoriteCount()
+                displayOrder.favoriteCount(),
+                displayOrder.globalFavorites()
         );
 
         setIndexStartOffset(screen, 0);
@@ -200,7 +232,7 @@ public final class QuickTrade implements ClientModInitializer {
                     "★",
                     rowLeft + STAR_X_OFFSET,
                     rowTop + STAR_Y_OFFSET,
-                    QuickTradeAccess.getFavoriteStarColor()
+                    QuickTradeAccess.getFavoriteStarColor(currentOrderState.globalFavorites()[favoriteIndex])
             );
         }
     }
@@ -221,7 +253,7 @@ public final class QuickTrade implements ClientModInitializer {
                 pendingMerchantTicks = 0;
 
                 if (QuickCraftConfigs.isQuickTradeEnabled()) {
-                    if (getFavoriteTrades(pendingMerchantKey).isEmpty()) {
+                    if (!hasFavoriteTrades(pendingMerchantKey)) {
                         sendStatusMessage(client, Text.translatable("quickcraft.message.trade.no_favorite_saved"));
                     } else {
                         pendingAutoTrade = true;
@@ -274,20 +306,6 @@ public final class QuickTrade implements ClientModInitializer {
 
         List<FavoriteTrade> favoriteTrades = screen != null ? getFavoriteTrades(screen)
                 : getFavoriteTrades(currentScreenMerchantKey);
-        if (favoriteTrades.isEmpty()) {
-            if (pendingContinuousTrade) {
-                sendStatusMessage(client, Text.translatable("quickcraft.message.trade.current_villager_no_favorite"));
-                finishPendingAutoTrade(client, TradeResult.COMPLETE);
-            } else {
-                clearPendingAutoTradeState();
-                QuickCrossBoxSortStatus.show(
-                        screen,
-                        Text.translatable("quickcraft.message.trade.current_villager_no_favorite")
-                );
-            }
-            return;
-        }
-
         boolean dropOutput = QuickCraftConfigs.ContainerTools.DROP_FAVORITE_TRADE_RESULTS.getBooleanValue();
         boolean foundFavorite = false;
         TradeResult result = TradeResult.COMPLETE;
@@ -314,7 +332,10 @@ public final class QuickTrade implements ClientModInitializer {
         if (!foundFavorite) {
             var message = Text.translatable("quickcraft.message.trade.current_villager_no_favorite");
             if (pendingContinuousTrade) {
-                sendStatusMessage(client, message);
+                // 仅为探查全局收藏打开的村民没有匹配报价时，直接结束这次检查。
+                if (currentScreenMerchantKey != null && FAVORITE_TRADES.containsKey(currentScreenMerchantKey)) {
+                    sendStatusMessage(client, message);
+                }
                 finishPendingAutoTrade(client, TradeResult.COMPLETE);
             } else {
                 clearPendingAutoTradeState();
@@ -359,7 +380,7 @@ public final class QuickTrade implements ClientModInitializer {
         MerchantEntity target = nearbyMerchants.stream().filter(
                 merchant -> !CONTINUOUS_HANDLED_MERCHANTS.contains(buildMerchantKey(merchant))
         ).filter(merchant -> !MERCHANT_OPEN_BACKOFF.containsKey(buildMerchantKey(merchant))).filter(
-                merchant -> !getFavoriteTrades(buildMerchantKey(merchant)).isEmpty()
+                merchant -> hasFavoriteTrades(buildMerchantKey(merchant))
         ).min(
                 (left, right) -> Double.compare(
                         player.squaredDistanceTo(left),
@@ -795,20 +816,21 @@ public final class QuickTrade implements ClientModInitializer {
         }
 
         List<FavoriteTrade> favoriteTrades = FAVORITE_TRADES.computeIfAbsent(merchantKey, ignored -> new ArrayList<>());
+        toggleFavorite(favoriteTrades, offer);
+        if (favoriteTrades.isEmpty()) {
+            FAVORITE_TRADES.remove(merchantKey);
+        }
+        refreshTradeOrder(screen, true);
+        QuickPersistentState.saveCurrentProfileState();
+    }
+
+    private static void toggleFavorite(List<FavoriteTrade> favoriteTrades, TradeOffer offer) {
         int favoriteIndex = findFavoriteTradeIndex(favoriteTrades, offer);
         if (favoriteIndex >= 0) {
             favoriteTrades.remove(favoriteIndex);
-            if (favoriteTrades.isEmpty()) {
-                FAVORITE_TRADES.remove(merchantKey);
-            }
-            refreshTradeOrder(screen, true);
-            QuickPersistentState.saveCurrentProfileState();
-            return;
+        } else {
+            favoriteTrades.add(FavoriteTrade.from(offer));
         }
-
-        favoriteTrades.add(FavoriteTrade.from(offer));
-        refreshTradeOrder(screen, true);
-        QuickPersistentState.saveCurrentProfileState();
     }
 
     private static int findFavoriteTradeIndex(List<FavoriteTrade> favoriteTrades, TradeOffer offer) {
@@ -966,6 +988,7 @@ public final class QuickTrade implements ClientModInitializer {
         }
 
         TradeOffer[] originalOffers = currentOrderState != null && currentOrderState.screen() == screen
+                && currentOrderState.offers() == offers && currentOrderState.originalOffers().length == offers.size()
                 ? currentOrderState.originalOffers()
                 : offers.toArray(new TradeOffer[0]);
 
@@ -976,7 +999,8 @@ public final class QuickTrade implements ClientModInitializer {
                 offers,
                 originalOffers,
                 displayOrder.displayToServerIndex(),
-                displayOrder.favoriteCount()
+                displayOrder.favoriteCount(),
+                displayOrder.globalFavorites()
         );
 
         if (resetScroll) {
@@ -1006,12 +1030,17 @@ public final class QuickTrade implements ClientModInitializer {
     ) {
         int[] displayToServerIndex = new int[originalOffers.length];
         boolean[] pinnedServerIndices = new boolean[originalOffers.length];
+        boolean[] globalFavorites = new boolean[originalOffers.length];
         int displayIndex = 0;
 
         if (QuickCraftConfigs.isFavoriteTradeEnabled()) {
             for (FavoriteTrade favoriteTrade : favoriteTrades) {
                 int serverIndex = findFavoriteOfferIndex(originalOffers, favoriteTrade, pinnedServerIndices);
                 if (serverIndex >= 0) {
+                    globalFavorites[displayIndex] = findFavoriteTradeIndex(
+                            GLOBAL_FAVORITE_TRADES,
+                            originalOffers[serverIndex]
+                    ) >= 0;
                     displayToServerIndex[displayIndex++] = serverIndex;
                     pinnedServerIndices[serverIndex] = true;
                 }
@@ -1024,7 +1053,7 @@ public final class QuickTrade implements ClientModInitializer {
                 displayToServerIndex[displayIndex++] = serverIndex;
             }
         }
-        return new TradeDisplayOrder(displayToServerIndex, favoriteCount);
+        return new TradeDisplayOrder(displayToServerIndex, favoriteCount, globalFavorites);
     }
 
     private static void applyDisplayOrder(
@@ -1106,11 +1135,26 @@ public final class QuickTrade implements ClientModInitializer {
         return getFavoriteTrades(merchantKey);
     }
 
+    private static boolean hasFavoriteTrades(String merchantKey) {
+        return !GLOBAL_FAVORITE_TRADES.isEmpty() || FAVORITE_TRADES.containsKey(merchantKey);
+    }
+
     private static List<FavoriteTrade> getFavoriteTrades(String merchantKey) {
-        if (merchantKey == null) {
-            return List.of();
+        List<FavoriteTrade> merchantFavorites = FAVORITE_TRADES.getOrDefault(merchantKey, List.of());
+        if (merchantFavorites.isEmpty()) {
+            return GLOBAL_FAVORITE_TRADES;
         }
-        return FAVORITE_TRADES.getOrDefault(merchantKey, List.of());
+        if (GLOBAL_FAVORITE_TRADES.isEmpty()) {
+            return merchantFavorites;
+        }
+
+        List<FavoriteTrade> combined = new ArrayList<>(merchantFavorites);
+        for (FavoriteTrade globalFavorite : GLOBAL_FAVORITE_TRADES) {
+            if (merchantFavorites.stream().noneMatch(globalFavorite::matches)) {
+                combined.add(globalFavorite);
+            }
+        }
+        return combined;
     }
 
     private static String buildMerchantKey(MerchantEntity merchant) {
@@ -1148,6 +1192,7 @@ public final class QuickTrade implements ClientModInitializer {
 
     static void clearPersistentState() {
         FAVORITE_TRADES.clear();
+        GLOBAL_FAVORITE_TRADES.clear();
         CONTINUOUS_HANDLED_MERCHANTS.clear();
         MERCHANT_OPEN_BACKOFF.clear();
         currentOrderState = null;
@@ -1164,53 +1209,57 @@ public final class QuickTrade implements ClientModInitializer {
             return;
         }
 
+        GLOBAL_FAVORITE_TRADES.addAll(readFavorites(state.get("globalFavoriteTrades"), registryLookup));
         JsonObject favoriteTrades = getObject(state, "favoriteTrades");
         if (favoriteTrades == null) {
             return;
         }
 
         for (Map.Entry<String, JsonElement> entry : favoriteTrades.entrySet()) {
-            List<FavoriteTrade> loadedFavorites = new ArrayList<>();
-            JsonElement value = entry.getValue();
-            if (value.isJsonObject()) {
-                FavoriteTrade favoriteTrade = FavoriteTrade.fromJson(value.getAsJsonObject(), registryLookup);
-                if (favoriteTrade != null) {
-                    loadedFavorites.add(favoriteTrade);
-                }
-            } else if (value.isJsonArray()) {
-                for (JsonElement favoriteElement : value.getAsJsonArray()) {
-                    if (!favoriteElement.isJsonObject()) {
-                        continue;
-                    }
-
-                    FavoriteTrade favoriteTrade = FavoriteTrade.fromJson(
-                            favoriteElement.getAsJsonObject(),
-                            registryLookup
-                    );
-                    if (favoriteTrade != null) {
-                        loadedFavorites.add(favoriteTrade);
-                    }
-                }
-            }
-
+            List<FavoriteTrade> loadedFavorites = readFavorites(entry.getValue(), registryLookup);
             if (!loadedFavorites.isEmpty()) {
                 FAVORITE_TRADES.put(entry.getKey(), loadedFavorites);
             }
         }
     }
 
+    private static List<FavoriteTrade> readFavorites(JsonElement value, RegistryWrapper.WrapperLookup registryLookup) {
+        List<FavoriteTrade> favorites = new ArrayList<>();
+        if (value != null && value.isJsonArray()) {
+            for (JsonElement element : value.getAsJsonArray()) {
+                if (element.isJsonObject()) {
+                    FavoriteTrade favorite = FavoriteTrade.fromJson(element.getAsJsonObject(), registryLookup);
+                    if (favorite != null) {
+                        favorites.add(favorite);
+                    }
+                }
+            }
+        } else if (value != null && value.isJsonObject()) {
+            FavoriteTrade favorite = FavoriteTrade.fromJson(value.getAsJsonObject(), registryLookup);
+            if (favorite != null) {
+                favorites.add(favorite);
+            }
+        }
+        return favorites;
+    }
+
     static void writePersistentState(JsonObject root, RegistryWrapper.WrapperLookup registryLookup) {
         JsonObject state = new JsonObject();
         JsonObject favoriteTrades = new JsonObject();
         for (Map.Entry<String, List<FavoriteTrade>> entry : FAVORITE_TRADES.entrySet()) {
-            JsonArray merchantFavorites = new JsonArray();
-            for (FavoriteTrade favoriteTrade : entry.getValue()) {
-                merchantFavorites.add(favoriteTrade.toJson(registryLookup));
-            }
-            favoriteTrades.add(entry.getKey(), merchantFavorites);
+            favoriteTrades.add(entry.getKey(), writeFavorites(entry.getValue(), registryLookup));
         }
         state.add("favoriteTrades", favoriteTrades);
+        state.add("globalFavoriteTrades", writeFavorites(GLOBAL_FAVORITE_TRADES, registryLookup));
         root.add("quickTrade", state);
+    }
+
+    private static JsonArray writeFavorites(List<FavoriteTrade> favorites, RegistryWrapper.WrapperLookup registryLookup) {
+        JsonArray array = new JsonArray();
+        for (FavoriteTrade favorite : favorites) {
+            array.add(favorite.toJson(registryLookup));
+        }
+        return array;
     }
 
     private static JsonObject getObject(JsonObject root, String key) {
@@ -1234,11 +1283,12 @@ public final class QuickTrade implements ClientModInitializer {
             TradeOfferList offers,
             TradeOffer[] originalOffers,
             int[] displayToServerIndex,
-            int favoriteCount
+            int favoriteCount,
+            boolean[] globalFavorites
     ) {
     }
 
-    private record TradeDisplayOrder(int[] displayToServerIndex, int favoriteCount) {
+    private record TradeDisplayOrder(int[] displayToServerIndex, int favoriteCount, boolean[] globalFavorites) {
     }
 
     private record FavoriteTrade(ItemStack firstBuyItem, ItemStack secondBuyItem, ItemStack sellItem) {
@@ -1251,10 +1301,17 @@ public final class QuickTrade implements ClientModInitializer {
         }
 
         private boolean matches(TradeOffer offer) {
-            return sameIgnoringCount(firstBuyItem, offer.getDisplayedFirstBuyItem()) && sameIgnoringCount(
-                    secondBuyItem,
-                    offer.getDisplayedSecondBuyItem()
-            ) && sameIgnoringCount(sellItem, offer.copySellItem());
+            return matches(offer.getDisplayedFirstBuyItem(), offer.getDisplayedSecondBuyItem(), offer.copySellItem());
+        }
+
+        private boolean matches(FavoriteTrade other) {
+            return matches(other.firstBuyItem(), other.secondBuyItem(), other.sellItem());
+        }
+
+        private boolean matches(ItemStack firstBuy, ItemStack secondBuy, ItemStack sell) {
+            return sameIgnoringCount(firstBuyItem, firstBuy)
+                    && sameIgnoringCount(secondBuyItem, secondBuy)
+                    && sameIgnoringCount(sellItem, sell);
         }
 
         private JsonObject toJson(RegistryWrapper.WrapperLookup registryLookup) {

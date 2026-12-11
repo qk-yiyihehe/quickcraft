@@ -5,6 +5,7 @@ import com.yiyihehe.quickcraft.QuickClientScreenAccess;
 import com.yiyihehe.quickcraft.QuickContainerCopy;
 import com.yiyihehe.quickcraft.QuickContainerLock;
 import com.yiyihehe.quickcraft.QuickCreativePacking;
+import com.yiyihehe.quickcraft.QuickTrade;
 import com.yiyihehe.quickcraft.QuickThrow;
 import com.yiyihehe.quickcraft.QuickTransfer;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
@@ -55,6 +56,9 @@ public final class QuickCraftHotkeyCallbacks {
         );
         QuickCraftConfigs.ContainerTools.ENABLE_CONTAINER_TOOL_MODE.getKeybind().setCallback(
                 QuickCraftHotkeyCallbacks::handleContainerToolSwitch
+        );
+        QuickCraftConfigs.Hotkeys.GLOBAL_FAVORITE_TRADE.getKeybind().setCallback(
+                (action, key) -> action == KeyAction.PRESS && QuickTrade.handleGlobalFavoriteHotkey()
         );
         QuickCraftConfigs.Hotkeys.OPEN_CONFIG.getKeybind().setCallback(QuickCraftHotkeyCallbacks::handleOpenConfig);
         QuickCraftConfigs.Hotkeys.SINGLE_CRAFT.getKeybind().setCallback(QuickCraftHotkeyCallbacks::consumeCraftHotkey);

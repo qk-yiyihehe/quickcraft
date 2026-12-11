@@ -1085,6 +1085,11 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 "LEFT_CONTROL,R",
                 GUI_PRESS
         ).apply(HOTKEY_TRANSLATION_PREFIX);
+        public static final ConfigHotkey GLOBAL_FAVORITE_TRADE = new ConfigHotkey(
+                "globalFavoriteTrade",
+                "LEFT_CONTROL," + MOUSE_MIDDLE,
+                GUI_PRESS
+        ).apply(HOTKEY_TRANSLATION_PREFIX);
         public static final ConfigHotkey DROP_MATCHING = new ConfigHotkey(
                 "dropMatchingHotkey",
                 "LEFT_CONTROL,Q",
@@ -1153,6 +1158,7 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 RAPID_CRAFT,
                 QUICK_SORT,
                 CROSS_BOX_SORT,
+                GLOBAL_FAVORITE_TRADE,
                 DROP_MATCHING,
                 DROP_WHOLE_STACK,
                 QUICK_TRANSFER,
@@ -1239,6 +1245,7 @@ public final class QuickCraftConfigs implements IConfigHandler {
                 Hotkeys.RAPID_CRAFT,
                 Hotkeys.QUICK_SORT,
                 Hotkeys.CROSS_BOX_SORT,
+                Hotkeys.GLOBAL_FAVORITE_TRADE,
                 Hotkeys.DROP_MATCHING,
                 Hotkeys.DROP_WHOLE_STACK,
                 Hotkeys.QUICK_TRANSFER,
@@ -1858,6 +1865,8 @@ public final class QuickCraftConfigs implements IConfigHandler {
         ConfigUtils.readConfigBase(root, "ProjectionTools", ProjectionTools.OPTIONS);
         ConfigUtils.readConfigBase(root, "ModSupport", ModSupport.OPTIONS);
         ConfigUtils.readConfigBase(root, "Fixes", Fixes.OPTIONS);
+        // 兼容旧版保存在容器辅助工具中的绑定，快捷键页的配置优先。
+        ConfigUtils.readConfigBase(root, "ContainerTools", List.of(Hotkeys.GLOBAL_FAVORITE_TRADE));
         ConfigUtils.readConfigBase(root, "Hotkeys", Hotkeys.OPTIONS);
         QuickCraftConfigsAccess.postLoadMigrations();
         readButtonPositions(root);
