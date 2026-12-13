@@ -128,10 +128,12 @@ public final class QuickLitematicaEasyPlaceInteractions {
 
         BlockPos targetPos = schematicHit.getBlockPos();
         BlockState schematicState = schematicWorld.getBlockState(targetPos);
-        BlockState worldState = client.world.getBlockState(targetPos);
-        if (!isSourceWater(schematicState) || (!worldState.isAir()
-                && !isSourceWater(worldState))) {
+        if (!isSourceWater(schematicState)) {
             return null;
+        }
+        BlockState worldState = client.world.getBlockState(targetPos);
+        if (!worldState.isAir()) {
+            return isSourceWater(worldState) ? ActionResult.SUCCESS : null;
         }
 
         ItemStack iceStack = new ItemStack(Blocks.ICE);
@@ -140,11 +142,6 @@ public final class QuickLitematicaEasyPlaceInteractions {
         boolean useBucket = allowBucket && (bucketHand != null || !allowIce
                 || (!client.player.getInventory().contains(iceStack)
                         && client.player.getInventory().contains(waterBucket)));
-        if (!worldState.isAir() && (useBucket
-                || (allowBucket && EntityUtils.getUsedHandForItem(client.player, new ItemStack(Items.BUCKET)) != null))) {
-            // 按住放置时，已完成的水源可能仍会命中投影；倒水后的空桶也应视为完成。
-            return ActionResult.SUCCESS;
-        }
 
         if (useBucket) {
             if (!canPourWaterInto(client, targetPos)) {
