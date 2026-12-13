@@ -488,14 +488,14 @@ public final class QuickTrade implements ClientModInitializer {
             return TradeResult.COMPLETE;
         }
 
-        if (needsExplicitPayments(handler, offer)) {
+        if (QuickTradePaymentLocks.needsExplicitPayments(handler, offer)) {
             return tradeWithExplicitPayments(client, handler, tradeIndex, offer, dropOutput);
         }
         selectTradeAction.run();
 
         for (int attempt = 0; attempt < MAX_BATCH_TRADES; attempt++) {
             if (!handler.getSlot(OUTPUT_SLOT_ID).hasStack()) {
-                if (needsExplicitPayments(handler, offer)) {
+                if (QuickTradePaymentLocks.needsExplicitPayments(handler, offer)) {
                     return tradeWithExplicitPayments(client, handler, tradeIndex, offer, dropOutput);
                 }
                 selectTradeAction.run();
@@ -541,26 +541,6 @@ public final class QuickTrade implements ClientModInitializer {
         int beforeCount = countMatchingItems(player.getInventory(), resultTemplate);
         QuickSlotTransfer.quickMove(client, handler, OUTPUT_SLOT_ID, QuickSlotTransfer::isPlayerStorageSlot, true);
         return countMatchingItems(player.getInventory(), resultTemplate) > beforeCount;
-    }
-
-    private static boolean needsExplicitPayments(MerchantScreenHandler handler, TradeOffer offer) {
-        ItemStack first = offer.getDisplayedFirstBuyItem();
-        ItemStack second = offer.getDisplayedSecondBuyItem();
-        boolean hasLockedDestination = false;
-        for (int id = 3; id < handler.slots.size(); id++) {
-            if (!QuickContainerLock.isLockedSlot(handler, id)) {
-                continue;
-            }
-            hasLockedDestination = true;
-            ItemStack stack = handler.getSlot(id).getStack();
-            if (!stack.isEmpty() && (stack.isOf(first.getItem()) || (!second.isEmpty() && stack.isOf(
-                    second.getItem()
-            )))) {
-                return true;
-            }
-        }
-        // 选择交易也会把旧付款退回背包，目的锁格同样不能交给服务端自行选择。
-        return hasLockedDestination && (handler.getSlot(0).hasStack() || handler.getSlot(1).hasStack());
     }
 
     private static TradeResult tradeWithExplicitPayments(
@@ -745,7 +725,7 @@ public final class QuickTrade implements ClientModInitializer {
         }
         MinecraftClient client = MinecraftClient.getInstance();
         TradeOffer offer = getOffer(handler.getRecipes(), displayTradeIndex);
-        if (offer != null && needsExplicitPayments(handler, offer)) {
+        if (offer != null && QuickTradePaymentLocks.needsExplicitPayments(handler, offer)) {
             TradeResult preparation = prepareExplicitPayments(client, handler, displayTradeIndex, offer);
             if (preparation == TradeResult.LOCKED_PAYMENT_AMBIGUOUS) {
                 sendStatusMessage(client, Text.translatable("quickcraft.message.trade.locked_payment_ambiguous"));
