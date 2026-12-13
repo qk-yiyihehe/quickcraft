@@ -60,7 +60,7 @@ public final class QuickContainerLockAccess {
         }
     }
 
-    static void drawPanelSprite(DrawContext context, Identifier sprite, int x, int y, int width, int height) {
+    public static void drawPanelSprite(DrawContext context, Identifier sprite, int x, int y, int width, int height) {
         context.drawGuiTexture(RenderLayer::getGuiTextured, sprite, x, y, width, height);
     }
 }
