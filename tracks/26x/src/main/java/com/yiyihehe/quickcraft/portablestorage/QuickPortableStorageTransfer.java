@@ -49,7 +49,7 @@ public final class QuickPortableStorageTransfer {
     }
 
     enum Mode {
-        PREVIEW, ONE, STACK, TAKE_ALL, OFFHAND, STORE_ONE, STORE_STACK, STORE_CURSOR, RESTOCK
+        PREVIEW, ONE, STACK, TAKE_ALL, OFFHAND, STORE_STACK, STORE_CURSOR, RESTOCK
     }
 
     record Entry(int carrier, int slot, ItemStack stack) {
@@ -189,6 +189,13 @@ public final class QuickPortableStorageTransfer {
     }
 
     static boolean request(InventoryScreen screen, Source source, Mode mode, ItemStack stack, int inventorySlot) {
+        if (mode == Mode.STORE_STACK) {
+            for (Source carrierSource : Source.values()) {
+                if (carrierMatches(stack, carrierSource)) {
+                    return false;
+                }
+            }
+        }
         return enqueue(new Request(screen, source, mode, stack.copy(), inventorySlot, ItemStack.EMPTY, 0));
     }
 
@@ -687,10 +694,6 @@ public final class QuickPortableStorageTransfer {
                 return false;
             }
             int before = from.getItem().getCount();
-            if (request.mode == Mode.STORE_ONE) {
-                Slot target = findContainerSlot(menu, request.stack);
-                return target != null && QuickSlotTransfer.moveAmount(client, menu, from, target, 1) > 0;
-            }
             QuickSlotTransfer.quickMove(
                     client,
                     menu,
@@ -1043,10 +1046,6 @@ public final class QuickPortableStorageTransfer {
         );
     }
 
-    private static Slot findContainerSlot(AbstractContainerMenu menu, ItemStack stack) {
-        return findTarget(menu, menu.slots, stack, slot -> slot.index < STORAGE_SLOTS);
-    }
-
     private static Slot findTarget(
             AbstractContainerMenu menu,
             List<Slot> slots,
@@ -1092,7 +1091,7 @@ public final class QuickPortableStorageTransfer {
     }
 
     static boolean isStore(Mode mode) {
-        return mode == Mode.STORE_CURSOR || mode == Mode.STORE_ONE || mode == Mode.STORE_STACK;
+        return mode == Mode.STORE_CURSOR || mode == Mode.STORE_STACK;
     }
 
     static void click(Minecraft client, AbstractContainerMenu menu, Slot slot, int button) {

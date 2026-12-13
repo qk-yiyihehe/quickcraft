@@ -465,14 +465,15 @@ public final class QuickPortableStoragePanel {
             }
             return true;
         }
-        if ((leftClick || rightClick) && QuickPortableStorageUiAccess.spaceDown() && screen.getScreenHandler()
-                .getCursorStack().isEmpty() && storageSlotAt(x, y) != null) {
+        Slot slot = leftClick && QuickPortableStorageUiAccess.spaceDown()
+                && screen.getScreenHandler().getCursorStack().isEmpty() ? storageSlotAt(x, y) : null;
+        if (slot != null) {
             gesture = button;
             taking = false;
             storingFromSlots = true;
             lastStoreX = x;
             lastStoreY = y;
-            storeAt(x, y, rightClick ? Mode.STORE_ONE : Mode.STORE_STACK);
+            storeFromSlot(slot);
             return true;
         }
         return blocksVanillaInput(screen);
@@ -487,8 +488,9 @@ public final class QuickPortableStoragePanel {
                 .getScreenHandler().getCursorStack().isEmpty()) {
             panel.takeAt(x, y, QuickCraftKeyBindings.isShiftDown() ? Mode.STACK : Mode.ONE);
         } else if (panel.storingFromSlots) {
-            if (QuickPortableStorageUiAccess.spaceDown()) {
-                panel.storeAlong(x, y, button == GLFW.GLFW_MOUSE_BUTTON_RIGHT ? Mode.STORE_ONE : Mode.STORE_STACK);
+            if (QuickPortableStorageUiAccess.spaceDown()
+                    && QuickCraftKeyBindings.isLeftMouseButtonDown(MinecraftClient.getInstance())) {
+                panel.storeAlong(x, y);
             } else {
                 panel.lastStoreX = x;
                 panel.lastStoreY = y;
@@ -582,24 +584,23 @@ public final class QuickPortableStoragePanel {
         return at < order.size() && amounts.containsKey(order.get(at)) ? order.get(at) : null;
     }
 
-    private void storeAlong(double x, double y, Mode mode) {
+    private void storeAlong(double x, double y) {
         double dx = x - lastStoreX;
         double dy = y - lastStoreY;
         int steps = Math.max(1, (int) Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / (CELL / 2.0)));
         for (int step = 1; step <= steps; step++) {
             double fraction = (double) step / steps;
-            storeAt(lastStoreX + fraction * dx, lastStoreY + fraction * dy, mode);
+            storeFromSlot(storageSlotAt(lastStoreX + fraction * dx, lastStoreY + fraction * dy));
         }
         lastStoreX = x;
         lastStoreY = y;
     }
 
-    private void storeAt(double x, double y, Mode mode) {
-        Slot slot = storageSlotAt(x, y);
+    private void storeFromSlot(Slot slot) {
         if (slot != null && slot.hasStack() && !visitedSlots.contains(slot.id) && request(
                 screen,
                 source,
-                mode,
+                Mode.STORE_STACK,
                 slot.getStack(),
                 slot.getIndex()
         )) {

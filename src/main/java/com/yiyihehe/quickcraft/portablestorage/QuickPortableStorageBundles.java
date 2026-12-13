@@ -154,13 +154,6 @@ final class QuickPortableStorageBundles {
             }
             click(client, menu, staging, 0);
             origin = staging;
-        } else if (mode == Mode.STORE_ONE && stack.getCount() > 1) {
-            staging = findPlayerSlot(menu, stack, slot -> !slot.hasStack());
-            if (staging == null || QuickSlotTransfer.moveAmount(client, menu, origin, staging, 1) != 1) {
-                message(client, "no_space");
-                return;
-            }
-            origin = staging;
         }
         if (!menu.getCursorStack().isEmpty()) {
             return;
@@ -173,11 +166,7 @@ final class QuickPortableStorageBundles {
             click(client, menu, bundle, 0);
         }
         if (staging != null && staging.hasStack() && menu.getCursorStack().isEmpty()) {
-            if (mode == Mode.STORE_CURSOR) {
-                click(client, menu, staging, 0);
-            } else {
-                QuickSlotTransfer.moveAmount(client, menu, staging, inventorySlot(menu, index), 1);
-            }
+            click(client, menu, staging, 0);
         }
     }
 

@@ -71,7 +71,7 @@
   "quickcraft.config.container_tools.comment.matchingTransferHighlightColor": "§6功能：§r设置同类物品槽位底色的颜色和透明度。\n§e格式：§rA 为不透明度，0 完全透明，255 完全不透明；也可输入 §b#AARRGGBB§r。",
   "quickcraft.config.container_tools.prettyName.enablePortableStorage": "随身存储侧栏",
   "quickcraft.config.container_tools.name.enablePortableStorage": "随身存储侧栏",
-  "quickcraft.config.container_tools.comment.enablePortableStorage": "§6功能：§r在生存背包界面显示随身存储侧栏，可浏览背包内潜影盒、末影箱和收纳袋。\n§e操作：§r§b 左键 §r取一件， §b右键§r 或 §bShift + 左键§r 取整组到背包。\n§e操作：§r拖到侧栏存入；按住 §b空格+左键§r 点击物品存货。\n§c要求：§r潜影盒和末影箱取放需要 §b快捷潜影盒 §r。\n§7说明：§r打开配方书时自动隐藏；默认关闭。",
+  "quickcraft.config.container_tools.comment.enablePortableStorage": "§6功能：§r在生存背包界面显示随身存储侧栏，可浏览背包内潜影盒、末影箱和收纳袋。\n§e操作：§r§b 左键 §r取一件， §b右键§r 或 §bShift + 左键§r 取整组到背包。\n§e操作：§r拖到侧栏存入，或按住 §b空格§r 并用 §b左键§r 点击物品。\n§e操作：§r同时按住 §b空格和左键§r 划过多个槽位可连续存入。\n§c要求：§r潜影盒和末影箱取放需要 §b快捷潜影盒 §r。\n§7说明：§r打开配方书时自动隐藏；默认关闭。",
   "quickcraft.config.container_tools.prettyName.portableStorageOpenByDefault": "打开背包时展开侧栏",
   "quickcraft.config.container_tools.name.portableStorageOpenByDefault": "打开背包时展开侧栏",
   "quickcraft.config.container_tools.comment.portableStorageOpenByDefault": "§6功能：§r打开背包界面时自动展开随身存储侧栏。\n§e关闭：§r侧栏保持收起，可点侧栏按钮手动展开。",
