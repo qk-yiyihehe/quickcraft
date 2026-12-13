@@ -77,6 +77,80 @@ class QuickCrossBoxSortPlannerTest {
         assertThat(hotbar).containsOnlyNulls();
     }
 
+    @Test
+    void clickPlanKeepsSortedMixedBoxesEvenWhenTheirOrderDiffers() {
+        var c = new Stack<>("c", 64, 64);
+        var first = box(0, Collections.nCopies(26, B), List.of(c), List.of());
+        var second = box(1, Collections.nCopies(26, A), List.of(B), List.of());
+
+        var plan = QuickCrossBoxSortPlanner.planForClicks(List.of(first, second), List.of(), BY_KEY, false);
+
+        assertThat(plan.targets()).containsExactly(first, second);
+        assertThat(plan.merges()).isEmpty();
+        assertThat(plan.swapCycles()).isEmpty();
+    }
+
+    @Test
+    void clickPlanDoesNotSplitAFullStackJustToMergeItBack() {
+        var partial = new Stack<>("a", 8, 64);
+        var first = box(0, List.of(partial), List.of(), List.of());
+        var second = box(1, List.of(A), List.of(), List.of());
+
+        var plan = QuickCrossBoxSortPlanner.planForClicks(List.of(first, second), List.of(), BY_KEY, false);
+
+        assertThat(plan.merges()).isEmpty();
+        var repeated = QuickCrossBoxSortPlanner.planForClicks(
+                plan.targets().stream().filter(box -> box.slots().stream().anyMatch(Objects::nonNull)).toList(),
+                List.of(),
+                BY_KEY,
+                false
+        );
+        assertThat(repeated.merges()).isEmpty();
+        assertThat(repeated.swapCycles()).isEmpty();
+    }
+
+    @Test
+    void occupiedAndEmptyLockedCellsAreExcludedFromMergesAndSwaps() {
+        var partial = new Stack<>("a", 8, 64);
+        var original = box(0, List.of(partial, B), List.of(), List.of());
+        var first = new Box<>(0, original.slots(), (1 << 2) | 1);
+        var second = box(1, List.of(partial, B), List.of(), List.of());
+
+        var plan = QuickCrossBoxSortPlanner.planForClicks(List.of(first, second), List.of(), BY_KEY, false);
+
+        assertThat(plan.targets().getFirst().slots().subList(0, 4))
+                .containsExactly(partial, partial, null, B);
+        assertThat(plan.merges()).isEmpty();
+        assertThat(plan.swapCycles().stream().flatMap(cycle -> cycle.steps().stream())
+                .map(QuickCrossBoxSortPlanner.SwapStep::slot))
+                .doesNotContain(new QuickCrossBoxSortPlanner.SlotRef(0, 0), new QuickCrossBoxSortPlanner.SlotRef(0, 2));
+    }
+
+    @Test
+    void pureSortingUsesTheUnlockedCellsOfAPartiallyLockedBox() {
+        var original = box(0, List.of(A, B), List.of(), List.of());
+        var first = new Box<>(0, original.slots(), 1);
+        var second = box(1, List.of(A), List.of(), List.of());
+
+        var plan = QuickCrossBoxSortPlanner.plan(List.of(first, second), List.of(), BY_KEY, true);
+
+        assertThat(plan.isPure()).isTrue();
+        assertThat(plan.targets().getFirst().slots().subList(0, 2)).containsExactly(A, A);
+        assertThat(plan.targets().get(1).slots().stream().filter(Objects::nonNull)).containsExactly(B);
+    }
+
+    @Test
+    void pureSortingBudgetsAnExtraBoxWhenExistingBoxesHaveFixedTypes() {
+        var mixed = box(0, List.of(A, B), List.of(), List.of());
+        var locked = box(1, List.of(A), List.of(), List.of());
+        var boxes = List.of(new Box<>(0, mixed.slots(), 1), new Box<>(1, locked.slots(), 1));
+
+        assertThat(QuickCrossBoxSortPlanner.additionalPureBoxes(boxes, List.of(), BY_KEY, slot -> 0)).isEqualTo(1);
+        var plan = QuickCrossBoxSortPlanner.plan(boxes, List.of(2), BY_KEY, true);
+        assertThat(plan.isPure()).isTrue();
+        assertThat(plan.targets().get(2).slots().stream().filter(Objects::nonNull)).containsExactly(B);
+    }
+
     private static Box<String> box(
             int slot,
             List<Stack<String>> prefix,

@@ -9,7 +9,7 @@ public final class QuickCrossBoxSortEmptyMerges {
     private QuickCrossBoxSortEmptyMerges() {}
 
     public static List<Merge> plan(PlayerInventory inventory) {
-        return plan(inventory, 36, QuickCrossBoxSortProtection::isLocked);
+        return plan(inventory, 36, slot -> QuickCrossBoxSortProtection.isLocked(slot) || QuickCrossBoxSortProtection.lockedCells(slot) != 0);
     }
 
     public static List<Merge> plan(net.minecraft.inventory.Inventory inventory) {

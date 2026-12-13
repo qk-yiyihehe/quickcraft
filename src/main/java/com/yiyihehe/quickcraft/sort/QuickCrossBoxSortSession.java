@@ -179,19 +179,27 @@ final class QuickCrossBoxSortSession {
         }
     }
 
-    void enterBackgroundMode(MinecraftClient client, InventoryScreen inventory) {
+    void enterBackgroundMode(InventoryScreen inventory) {
         this.backgroundMode = true;
         this.backgroundInventory = inventory;
-        if (inventory == null) {
-            client.setScreen((Screen) null);
+    }
+
+    boolean showsContainer(Screen screen) {
+        return container != null && container.isScreen(screen);
+    }
+
+    void releaseScreen(MinecraftClient client) {
+        if (container != null) {
+            container.releaseScreen(client);
         }
     }
 
     boolean consumeExpectedContainerScreen(Screen screen) {
-        if (screen == null && closingOwnedBox && backgroundInventory != null) {
+        if (screen == null && closingOwnedBox) {
             MinecraftClient client = MinecraftClient.getInstance();
-            return client.currentScreen == backgroundInventory && client.player != null
-                    && client.player.currentScreenHandler == client.player.playerScreenHandler;
+            Screen visible = client.currentScreen;
+            return (showsContainer(visible) || backgroundInventory != null && visible == backgroundInventory)
+                    && client.player != null && client.player.currentScreenHandler == client.player.playerScreenHandler;
         }
         if (container != null && container.consume(screen)) {
             return true;
@@ -248,7 +256,7 @@ final class QuickCrossBoxSortSession {
                 return this.state != State.STOPPED;
             } else {
                 Screen screen = client.currentScreen;
-                if (this.backgroundMode && screen != this.backgroundInventory) {
+                if (this.backgroundMode && screen != this.backgroundInventory && !showsContainer(screen)) {
                     this.abort(client, Text.translatable("quickcraft.message.cross_box_sort.safe_abort"));
                     return this.state != State.STOPPED;
                 } else if (!this.backgroundMode && screen != null && !(screen instanceof HandledScreen)) {
@@ -501,9 +509,10 @@ final class QuickCrossBoxSortSession {
                 }
             }
 
-            List<TargetGroup> targets = groupedTargets.entrySet().stream().map(
-                    (entry) -> new TargetGroup(entry.getKey(), List.copyOf(entry.getValue()))
-            ).toList();
+            List<TargetGroup> targets = groupedTargets.entrySet().stream()
+                    .sorted(java.util.Comparator.comparing(entry -> entry.getKey() != sourceInventorySlot))
+                    .map(entry -> new TargetGroup(entry.getKey(), List.copyOf(entry.getValue())))
+                    .toList();
             this.batch = new Batch(sourceInventorySlot, end, List.copyOf(jobs.values()), targets, Map.copyOf(jobs));
             this.batchJobIndex = 0;
             this.targetGroupIndex = 0;
@@ -536,9 +545,10 @@ final class QuickCrossBoxSortSession {
         if (player != null && isBaseMenu(player.currentScreenHandler) && player.getInventory().getStack(
                 this.workspaceHotbarSlot
         ).isEmpty()) {
+            var snapshot = container == null ? null : container.snapshot();
             QuickCrossBoxSortInventory.ScanResult scan = container == null ? QuickCrossBoxSortInventory.scan(
                     player.getInventory()
-            ) : QuickCrossBoxSortInventory.scan(container.snapshot());
+            ) : QuickCrossBoxSortInventory.scan(snapshot);
             var staging = QuickCrossBoxSortInventory.scan(player.getInventory()).stagingInventorySlots().stream()
                     .filter(slot -> container == null || slot != container.temporarySlot()).toList();
             if (!staging.contains(this.workspaceHotbarSlot)) {
@@ -546,12 +556,13 @@ final class QuickCrossBoxSortSession {
             } else {
                 QuickCrossBoxSortPlanner.Plan<QuickCrossBoxSortStackKey> plan;
                 try {
-                    plan = QuickCrossBoxSortPlanner.plan(
+                    plan = QuickCrossBoxSortPlanner.planWithLocks(
                             scan.boxes(),
                             container == null ? QuickCrossBoxSortSpares.singles(player.getInventory())
-                                    : QuickCrossBoxSortSpares.singles(container.snapshot(), slot -> false),
+                                    : QuickCrossBoxSortSpares.singles(snapshot, slot -> false),
                             QuickCrossBoxSort.comparator(),
-                            onePerBox
+                            onePerBox, true,
+                            container == null ? QuickCrossBoxSortProtection::lockedCells : slot -> 0
                     );
                 } catch (RuntimeException exception) {
                     QuickCrossBoxSort.LOGGER.error("Failed to build global shulker sort plan", exception);
@@ -563,7 +574,8 @@ final class QuickCrossBoxSortSession {
                         statusScreen(),
                         QuickCrossBoxSortSpares.needed(scan.boxes()),
                         plan.targets().size(),
-                        onePerBox
+                        onePerBox,
+                        plan.isPure()
                 );
                 this.stagingInventorySlots = staging;
 
@@ -589,13 +601,10 @@ final class QuickCrossBoxSortSession {
         var inventory = player.getInventory();
         List<Integer> hotbarSlots = new ArrayList<>();
         hotbarSlots.add(this.workspaceHotbarSlot);
-        // 外部容器流程会保留专用的临时槽位，并只使用一个交换暂存槽。
-        if (container == null) {
-            for (int slot = 0; slot < 9; slot++) {
-                if (slot != this.workspaceHotbarSlot && !QuickCrossBoxSortProtection.isLocked(slot) && inventory
-                        .getStack(slot).isEmpty()) {
-                    hotbarSlots.add(slot);
-                }
+        for (int slot = 0; slot < 9; slot++) {
+            if (slot != this.workspaceHotbarSlot && (container == null || slot != container.temporarySlot())
+                    && !QuickCrossBoxSortProtection.isLocked(slot) && inventory.getStack(slot).isEmpty()) {
+                hotbarSlots.add(slot);
             }
         }
         this.scheduledSwaps = QuickCrossBoxSortPlanner.scheduleSwaps(this.swapCycles, hotbarSlots.size());
@@ -678,7 +687,13 @@ final class QuickCrossBoxSortSession {
 
     private void batchPickSource(MinecraftClient client, ClientPlayerEntity player) {
         if (this.batchJobIndex >= this.batch.jobs().size()) {
-            this.state = State.BATCH_CLOSE_SOURCE;
+            if (this.batch.targets().getFirst().targetInventorySlot() == this.batch.sourceInventorySlot()) {
+                // 本盒也有合并目标时，用已经打开的菜单完成它。
+                this.targetTransferIndex = 0;
+                this.state = State.BATCH_PICK_STAGE;
+            } else {
+                this.state = State.BATCH_CLOSE_SOURCE;
+            }
         } else {
             this.activeJob = this.batch.jobs().get(this.batchJobIndex);
             ItemStack source = player.currentScreenHandler.getSlot(this.activeJob.sourceBoxSlot).getStack();
@@ -713,7 +728,13 @@ final class QuickCrossBoxSortSession {
         TargetGroup group = this.batch.targets().get(this.targetGroupIndex);
         if (this.targetTransferIndex >= group.moves().size()) {
             ++this.targetGroupIndex;
-            this.state = State.BATCH_CLOSE_TARGET;
+            if (group.targetInventorySlot() == this.batch.sourceInventorySlot()
+                    && this.targetGroupIndex == this.batch.targets().size()) {
+                this.returnJobIndex = 0;
+                this.state = State.BATCH_PICK_RETURN;
+            } else {
+                this.state = State.BATCH_CLOSE_TARGET;
+            }
         } else {
             this.batchTransfer = group.moves().get(this.targetTransferIndex);
             this.activeJob = this.batch.jobsBySourceSlot().get(this.batchTransfer.sourceBoxSlot());
@@ -933,6 +954,7 @@ final class QuickCrossBoxSortSession {
         if (container != null) {
             int ready = container.finishClose(MinecraftClient.getInstance(), age);
             if (ready > 0) {
+                message(Text.translatable("quickcraft.message.cross_box_sort.container_progress"));
                 this.state = next;
             } else if (ready < 0 || age >= deadline) {
                 this.abort(
@@ -1241,7 +1263,7 @@ final class QuickCrossBoxSortSession {
             message(Text.translatable("quickcraft.message.cross_box_sort.hotbar_restore_failed"));
             this.state = State.STOPPED;
         } else if (borrowOutstanding) {
-            if (player.currentScreenHandler != player.playerScreenHandler) {
+            if (!isBaseMenu(player.currentScreenHandler)) {
                 closeOwnedBox(player);
                 this.deadline = this.age + 20;
                 this.state = State.ABORT_WAIT_INVENTORY;
@@ -1250,7 +1272,7 @@ final class QuickCrossBoxSortSession {
             }
 
         } else {
-            if (player.currentScreenHandler != player.playerScreenHandler) {
+            if (!isBaseMenu(player.currentScreenHandler)) {
                 closeOwnedBox(player);
             }
 
@@ -1260,7 +1282,7 @@ final class QuickCrossBoxSortSession {
     }
 
     private void waitForAbortInventory(ClientPlayerEntity player) {
-        if (player.currentScreenHandler == player.playerScreenHandler && player.currentScreenHandler.getCursorStack()
+        if (isBaseMenu(player.currentScreenHandler) && player.currentScreenHandler.getCursorStack()
                 .isEmpty()) {
             this.state = State.ABORT_RESTORE_HOTBAR;
         } else if (this.age >= this.deadline) {
@@ -1273,7 +1295,7 @@ final class QuickCrossBoxSortSession {
     private void restoreHotbarAfterAbort(MinecraftClient client) {
         ClientPlayerEntity player = client.player;
         if (player != null
-                && player.currentScreenHandler == player.playerScreenHandler
+                && isBaseMenu(player.currentScreenHandler)
                 && this.borrowedDestinationSlot >= 0
                 && player.getInventory().getStack(this.workspaceHotbarSlot).isEmpty()
                 && this.borrowedStackMatches(player.getInventory().getStack(this.borrowedDestinationSlot))) {
@@ -1427,8 +1449,7 @@ final class QuickCrossBoxSortSession {
     private Screen statusScreen() {
         var client = MinecraftClient.getInstance();
         Screen screen = client.currentScreen;
-        return screen == backgroundInventory || screen == hiddenContainerScreen || container != null && container
-                .isScreen(screen) ? screen : null;
+        return screen == backgroundInventory || screen == hiddenContainerScreen || showsContainer(screen) ? screen : null;
     }
 
     private void message(Text text) {

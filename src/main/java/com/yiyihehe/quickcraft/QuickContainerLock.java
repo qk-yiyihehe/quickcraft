@@ -553,6 +553,21 @@ public final class QuickContainerLock implements ClientModInitializer {
         return LOCKED_CONTAINERS.contains(QUICK_SHULKER_CONTAINER_KEY_PREFIX + inventorySlot);
     }
 
+    public static int inventoryShulkerLockedCells(int inventorySlot) {
+        String key = QUICK_SHULKER_CONTAINER_KEY_PREFIX + inventorySlot;
+        Set<Integer> slots = LOCKED_CONTAINER_SLOTS.get(key);
+        if (slots == null) {
+            return 0;
+        }
+        int mask = 0;
+        for (int cell : slots) {
+            if (cell >= 0 && cell < 27 && isContainerSlotLocked(key, cell)) {
+                mask |= 1 << cell;
+            }
+        }
+        return mask;
+    }
+
     public static boolean isInventoryShulkerSlotLocked(int inventorySlot, int boxSlot) {
         return isContainerSlotLocked(QUICK_SHULKER_CONTAINER_KEY_PREFIX + inventorySlot, boxSlot);
     }

@@ -31,7 +31,9 @@ public final class QuickCrossBoxSortIntegratedServer {
         var menu = player.containerMenu;
         int size = request.menuSlots().size();
         if (menu.containerId != request.menuId() || !menu.stillValid(player) || size == 0 || size > menu.slots.size()
-                || new HashSet<>(request.menuSlots()).size() != size) {
+                || new HashSet<>(request.menuSlots()).size() != size
+                || !request.lockedCells().isEmpty() && (request.lockedCells().size() != size
+                || request.lockedCells().stream().anyMatch(mask -> mask >>> 27 != 0))) {
             return QuickCrossBoxSortResult.MISMATCH;
         }
         ItemStack[] replacement = new ItemStack[size];
@@ -50,6 +52,7 @@ public final class QuickCrossBoxSortIntegratedServer {
                     || source >= size
                     || target < 0
                     || target >= size
+                    || request.lockedCells(source) != 0
                     || !replacement[target].isEmpty()
                     || !splitTargets.add(target)
                     || !QuickCrossBoxSortInventory.isOrdinaryEmptyShulker(replacement[source])) {
@@ -66,7 +69,7 @@ public final class QuickCrossBoxSortIntegratedServer {
             expectedSlots.add(box.inventorySlot());
             for (int slot = 0; slot < 27; slot++) {
                 var stack = box.slots().get(slot);
-                if (stack != null) {
+                if (stack != null && (request.lockedCells(box.inventorySlot()) & (1 << slot)) == 0) {
                     int index = box.inventorySlot() * 27 + slot;
                     available[index] = stack.count();
                     templates[index] = stack.key().template();
@@ -89,7 +92,17 @@ public final class QuickCrossBoxSortIntegratedServer {
                 return QuickCrossBoxSortResult.MISMATCH;
             }
             List<ItemStack> contents = new ArrayList<>(27);
-            for (var parts : box.slots()) {
+            int lockedCells = request.lockedCells(slot);
+            var original = lockedCells == 0 ? List.<ItemStack>of() : QuickCrossBoxSortInventory.storedItems(shell);
+            for (int cell = 0; cell < 27; cell++) {
+                var parts = box.slots().get(cell);
+                if ((lockedCells & (1 << cell)) != 0) {
+                    if (!parts.isEmpty()) {
+                        return QuickCrossBoxSortResult.MISMATCH;
+                    }
+                    contents.add(original.get(cell));
+                    continue;
+                }
                 ItemStack first = ItemStack.EMPTY;
                 int count = 0;
                 for (var part : parts) {
@@ -138,12 +151,12 @@ public final class QuickCrossBoxSortIntegratedServer {
         }
         for (int target = 0; target < size; target++) {
             ItemStack stack = replacement[target];
-            if (!QuickCrossBoxSortInventory.isOrdinaryEmptyShulker(stack)) {
+            if (request.lockedCells(target) != 0 || !QuickCrossBoxSortInventory.isOrdinaryEmptyShulker(stack)) {
                 continue;
             }
             for (int source = target + 1; source < size && stack.getCount() < stack.getMaxStackSize(); source++) {
                 ItemStack other = replacement[source];
-                if (!QuickCrossBoxSortInventory.isOrdinaryEmptyShulker(other) || !ItemStack.isSameItemSameComponents(
+                if (request.lockedCells(source) != 0 || !QuickCrossBoxSortInventory.isOrdinaryEmptyShulker(other) || !ItemStack.isSameItemSameComponents(
                         stack,
                         other
                 )) {

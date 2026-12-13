@@ -136,7 +136,10 @@ public class QuickSort implements ClientModInitializer {
     public static List<Integer> crossBoxSortSlots(HandledScreen<?> gui, boolean playerInventory) {
         var targets = playerInventory ? buildPlayerTargets(gui, 0, 0) : buildContainerTargets(gui, 0, 0);
         if (playerInventory) {
-            return targets.stream().flatMap(target -> target.slotIds().stream()).distinct().toList();
+            var menu = gui.getScreenHandler();
+            return targets.stream().flatMap(target -> target.slotIds().stream()).distinct()
+                    .filter(slot -> !QuickContainerLock.isInventoryShulkerLocked(menu.getSlot(slot).getIndex()))
+                    .toList();
         }
         return targets.isEmpty() ? List.of() : targets.getFirst().slotIds();
     }

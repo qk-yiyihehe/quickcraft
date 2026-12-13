@@ -25,6 +25,8 @@ final class QuickCrossBoxSortContainer {
     private final HitResult target;
     private final Block block;
     private HandledScreen<?> screen;
+    private HandledScreen<?> displayedScreen;
+    private boolean closingBase;
     private ScreenHandler menu;
     private int borrowed = -1;
     private int phase;
@@ -41,6 +43,7 @@ final class QuickCrossBoxSortContainer {
             Block block
     ) {
         this.screen = screen;
+        this.displayedScreen = screen;
         menu = originalMenu = screen.getScreenHandler();
         this.slots = List.copyOf(slots);
         this.temporarySlot = temporarySlot;
@@ -79,7 +82,7 @@ final class QuickCrossBoxSortContainer {
     }
 
     boolean isScreen(Screen candidate) {
-        return candidate == screen;
+        return candidate == displayedScreen;
     }
 
     int temporarySlot() {
@@ -101,6 +104,11 @@ final class QuickCrossBoxSortContainer {
     }
 
     boolean consume(Screen candidate) {
+        if (candidate == null && closingBase) {
+            var client = MinecraftClient.getInstance();
+            return isScreen(client.currentScreen) && client.player != null
+                    && client.player.currentScreenHandler == client.player.playerScreenHandler;
+        }
         if (phase != 3 || !(candidate instanceof HandledScreen<?> opened)) {
             return false;
         }
@@ -151,7 +159,13 @@ final class QuickCrossBoxSortContainer {
                 && stack(borrowed).isEmpty()
                 && boxKey.matches(player.getInventory().getStack(temporarySlot))
                 && menu.getCursorStack().isEmpty()) {
-            player.closeHandledScreen();
+            // 快捷潜影盒需要先切回玩家菜单，箱子画面可继续留在前台。
+            closingBase = true;
+            try {
+                player.closeHandledScreen();
+            } finally {
+                closingBase = false;
+            }
             phase = 2;
         }
         return phase == 2 && player.currentScreenHandler == player.playerScreenHandler ? 1 : 0;
@@ -221,6 +235,7 @@ final class QuickCrossBoxSortContainer {
                 && menu.getCursorStack().isEmpty()) {
             borrowed = -1;
             phase = 0;
+            reveal(client);
             return 1;
         }
         return age >= deadline ? -1 : 0;
@@ -228,8 +243,15 @@ final class QuickCrossBoxSortContainer {
 
     void reveal(MinecraftClient client) {
         var player = client.player;
-        if (player != null && isBase(player.currentScreenHandler)) {
+        if (player != null && isScreen(client.currentScreen) && isBase(player.currentScreenHandler) && displayedScreen != screen) {
+            displayedScreen = screen;
             client.setScreen(screen);
+        }
+    }
+
+    void releaseScreen(MinecraftClient client) {
+        if (client.player != null && isScreen(client.currentScreen) && !isBase(client.player.currentScreenHandler)) {
+            client.setScreen(null);
         }
     }
 

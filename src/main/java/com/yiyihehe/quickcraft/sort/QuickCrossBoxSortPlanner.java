@@ -21,17 +21,43 @@ public final class QuickCrossBoxSortPlanner {
             Comparator<QuickCrossBoxSortStacks.Stack<K>> comparator,
             boolean onePerBox
     ) {
+        return plan(boxes, spareSlots, comparator, onePerBox, false, slot -> 0);
+    }
+
+    static <K> Plan<K> planForClicks(
+            List<QuickCrossBoxSortStacks.Box<K>> boxes,
+            List<Integer> spareSlots,
+            Comparator<QuickCrossBoxSortStacks.Stack<K>> comparator,
+            boolean onePerBox
+    ) {
+        return plan(boxes, spareSlots, comparator, onePerBox, true, slot -> 0);
+    }
+
+    static <K> Plan<K> planWithLocks(
+            List<QuickCrossBoxSortStacks.Box<K>> boxes,
+            List<Integer> spareSlots,
+            Comparator<QuickCrossBoxSortStacks.Stack<K>> comparator,
+            boolean onePerBox,
+            boolean minimizeClicks,
+            java.util.function.IntUnaryOperator lockedCells
+    ) {
+        return plan(boxes, spareSlots, comparator, onePerBox, minimizeClicks, lockedCells);
+    }
+
+    private static <K> Plan<K> plan(
+            List<QuickCrossBoxSortStacks.Box<K>> boxes,
+            List<Integer> spareSlots,
+            Comparator<QuickCrossBoxSortStacks.Stack<K>> comparator,
+            boolean onePerBox,
+            boolean minimizeClicks,
+            java.util.function.IntUnaryOperator lockedCells
+    ) {
         if (boxes.isEmpty()) {
             return new Plan<>(List.of(), List.of(), List.of(), 0, 0, 0);
         }
-        var merged = mergeToCanonicalStacks(boxes, 27);
-        List<QuickCrossBoxSortStacks.Box<K>> extended = new ArrayList<>(merged.boxes());
-        if (onePerBox) {
-            for (int slot : spareSlots) {
-                extended.add(new QuickCrossBoxSortStacks.Box<>(slot, new ArrayList<>(Collections.nCopies(27, null))));
-            }
-        }
-        var targets = layout(extended, comparator, onePerBox);
+        var merged = mergeToCanonicalStacks(boxes, 27, minimizeClicks);
+        var extended = withSpareBoxes(merged.boxes(), onePerBox ? spareSlots : List.of(), lockedCells);
+        var targets = layout(extended, comparator, onePerBox, minimizeClicks);
         var cycles = buildSwapCycles(extended, targets, 27);
         int emptied = 0;
         int remaining = 0;
@@ -59,7 +85,50 @@ public final class QuickCrossBoxSortPlanner {
         return new Plan<>(merged.merges(), targets, cycles, emptied, remaining, moves);
     }
 
-    private static <K> MergeResult<K> mergeToCanonicalStacks(List<QuickCrossBoxSortStacks.Box<K>> input, int boxSize) {
+    static <K> int additionalPureBoxes(
+            List<QuickCrossBoxSortStacks.Box<K>> boxes,
+            List<Integer> spareSlots,
+            Comparator<QuickCrossBoxSortStacks.Stack<K>> comparator,
+            java.util.function.IntUnaryOperator lockedCells
+    ) {
+        var merged = mergeToCanonicalStacks(boxes, 27, false).boxes();
+        var extended = withSpareBoxes(merged, spareSlots, lockedCells);
+        var groups = orderedGroups(extended, comparator);
+        int missing = pureBoxDeficit(extended, groups);
+        // 先尝试少拆几盒。新空盒可能接下一个大组，让容量较小的盒子留给小组。
+        for (int extra = 1; extra < missing; extra++) {
+            extended.add(new QuickCrossBoxSortStacks.Box<>(-extra, Collections.nCopies(27, null)));
+            if (pureBoxDeficit(extended, groups) == 0) {
+                return extra;
+            }
+        }
+        return Math.max(0, missing);
+    }
+
+    private static <K> int pureBoxDeficit(
+            List<QuickCrossBoxSortStacks.Box<K>> boxes, List<List<QuickCrossBoxSortStacks.Stack<K>>> groups
+    ) {
+        var contents = emptyLayout(boxes);
+        copyLockedCells(boxes, contents);
+        return assignPureWithLockedCells(boxes, groups, contents);
+    }
+
+    private static <K> List<QuickCrossBoxSortStacks.Box<K>> withSpareBoxes(
+            List<QuickCrossBoxSortStacks.Box<K>> boxes, List<Integer> spareSlots,
+            java.util.function.IntUnaryOperator lockedCells
+    ) {
+        var extended = new ArrayList<>(boxes);
+        for (int slot : spareSlots) {
+            extended.add(new QuickCrossBoxSortStacks.Box<>(
+                    slot, Collections.nCopies(27, null), lockedCells.applyAsInt(slot)
+            ));
+        }
+        return extended;
+    }
+
+    private static <K> MergeResult<K> mergeToCanonicalStacks(
+            List<QuickCrossBoxSortStacks.Box<K>> input, int boxSize, boolean minimizeClicks
+    ) {
         List<MutableBox<K>> boxes = mutableCopy(input);
         List<Position> positions = allPositions(boxes.size(), boxSize);
         List<QuickCrossBoxSortStacks.Transfer<K>> merges = new ArrayList<>();
@@ -67,12 +136,18 @@ public final class QuickCrossBoxSortPlanner {
 
         for (Position position : positions) {
             MutableStack<K> stack = (boxes.get(position.box())).slots.get(position.slot());
-            if (stack != null) {
+            if (stack != null && (boxes.get(position.box()).lockedCells & (1 << position.slot())) == 0) {
                 (byKey.computeIfAbsent(stack.key, (ignored) -> new ArrayList<>())).add(position);
             }
         }
 
         for (List<Position> keyPositions : byKey.values()) {
+            if (minimizeClicks) {
+                // 优先保留整组，用较小的堆填补缺口，避免先把整组拆散再合回去。
+                keyPositions.sort(Comparator.comparingInt(
+                        (Position position) -> boxes.get(position.box()).slots.get(position.slot()).count
+                ).reversed());
+            }
             for (int targetIndex = 0; targetIndex < keyPositions.size(); ++targetIndex) {
                 Position targetPosition = keyPositions.get(targetIndex);
                 MutableStack<K> target = (boxes.get(targetPosition.box())).slots.get(targetPosition.slot());
@@ -282,7 +357,7 @@ public final class QuickCrossBoxSortPlanner {
                 );
             }
 
-            result.add(new QuickCrossBoxSortStacks.Box<>(box.inventorySlot, slots));
+            result.add(new QuickCrossBoxSortStacks.Box<>(box.inventorySlot, slots, box.lockedCells));
         }
 
         return List.copyOf(result);
@@ -291,51 +366,182 @@ public final class QuickCrossBoxSortPlanner {
     private static <K> List<QuickCrossBoxSortStacks.Box<K>> layout(
             List<QuickCrossBoxSortStacks.Box<K>> boxes,
             Comparator<QuickCrossBoxSortStacks.Stack<K>> comparator,
-            boolean onePerBox
+            boolean onePerBox,
+            boolean minimizeClicks
     ) {
-        Map<K, List<QuickCrossBoxSortStacks.Stack<K>>> byKey = new LinkedHashMap<>();
-        for (QuickCrossBoxSortStacks.Box<K> box : boxes) {
-            for (QuickCrossBoxSortStacks.Stack<K> stack : box.slots()) {
-                if (stack != null) {
-                    byKey.computeIfAbsent(stack.key(), key -> new ArrayList<>()).add(stack);
-                }
-            }
-        }
-        if (byKey.isEmpty()) {
-            throw new IllegalStateException("No complete box layout");
-        }
-
-        List<List<QuickCrossBoxSortStacks.Stack<K>>> groups = new ArrayList<>(byKey.values());
-        groups.forEach(group -> group.sort(comparator));
-        groups.sort((left, right) -> comparator.compare(left.get(0), right.get(0)));
-
+        var groups = orderedGroups(boxes, comparator);
         int needed = 0;
         for (List<QuickCrossBoxSortStacks.Stack<K>> group : groups) {
             needed += (group.size() + 27 - 1) / 27;
         }
 
-        List<List<QuickCrossBoxSortStacks.Stack<K>>> contents = new ArrayList<>(boxes.size());
-        for (int i = 0; i < boxes.size(); i++) {
-            contents.add(new ArrayList<>(Collections.nCopies(27, null)));
-        }
+        var contents = emptyLayout(boxes);
 
-        if (onePerBox && needed <= boxes.size()) {
-            assignExclusive(groups, contents, boxes);
+        if (boxes.stream().anyMatch(box -> box.lockedCells() != 0)) {
+            assignWithLockedCells(boxes, groups, contents, onePerBox);
+        } else if (onePerBox && needed <= boxes.size()) {
+            assignChunks(pureChunks(groups), contents, boxes, minimizeClicks);
+        } else if (minimizeClicks) {
+            List<QuickCrossBoxSortStacks.Stack<K>> ordered = groups.stream().flatMap(List::stream).toList();
+            List<List<QuickCrossBoxSortStacks.Stack<K>>> chunks = new ArrayList<>();
+            for (int start = 0; start < ordered.size(); start += 27) {
+                chunks.add(ordered.subList(start, Math.min(start + 27, ordered.size())));
+            }
+            assignChunks(chunks, contents, boxes, true);
         } else {
             assignGrouped(groups, contents, boxes.size());
         }
 
         List<QuickCrossBoxSortStacks.Box<K>> targets = new ArrayList<>(boxes.size());
         for (int i = 0; i < boxes.size(); i++) {
-            targets.add(new QuickCrossBoxSortStacks.Box<>(boxes.get(i).inventorySlot(), contents.get(i)));
+            targets.add(new QuickCrossBoxSortStacks.Box<>(boxes.get(i).inventorySlot(), contents.get(i), boxes.get(i).lockedCells()));
         }
         return targets;
     }
 
-    private static <K> void assignExclusive(
+    private static <K> List<List<QuickCrossBoxSortStacks.Stack<K>>> orderedGroups(
+            List<QuickCrossBoxSortStacks.Box<K>> boxes, Comparator<QuickCrossBoxSortStacks.Stack<K>> comparator
+    ) {
+        Map<K, List<QuickCrossBoxSortStacks.Stack<K>>> byKey = new LinkedHashMap<>();
+        for (QuickCrossBoxSortStacks.Box<K> box : boxes) {
+            for (int cell = 0; cell < 27; cell++) {
+                var stack = box.slots().get(cell);
+                if (stack != null && !box.isLocked(cell)) {
+                    byKey.computeIfAbsent(stack.key(), key -> new ArrayList<>()).add(stack);
+                }
+            }
+        }
+        List<List<QuickCrossBoxSortStacks.Stack<K>>> groups = new ArrayList<>(byKey.values());
+        groups.forEach(group -> group.sort(comparator));
+        groups.sort((left, right) -> comparator.compare(left.get(0), right.get(0)));
+
+        return groups;
+    }
+
+    private static <K> List<List<QuickCrossBoxSortStacks.Stack<K>>> emptyLayout(
+            List<QuickCrossBoxSortStacks.Box<K>> boxes
+    ) {
+        List<List<QuickCrossBoxSortStacks.Stack<K>>> contents = new ArrayList<>(boxes.size());
+        for (int i = 0; i < boxes.size(); i++) {
+            contents.add(new ArrayList<>(Collections.nCopies(27, null)));
+        }
+
+        return contents;
+    }
+
+    private static <K> void assignWithLockedCells(
+            List<QuickCrossBoxSortStacks.Box<K>> boxes,
             List<List<QuickCrossBoxSortStacks.Stack<K>>> groups,
             List<List<QuickCrossBoxSortStacks.Stack<K>>> contents,
-            List<QuickCrossBoxSortStacks.Box<K>> boxes
+            boolean onePerBox
+    ) {
+        copyLockedCells(boxes, contents);
+        if (onePerBox) {
+            var pure = contents.stream().map(ArrayList::new).toList();
+            if (assignPureWithLockedCells(boxes, groups, pure) == 0) {
+                for (int box = 0; box < boxes.size(); box++) {
+                    contents.set(box, pure.get(box));
+                }
+                return;
+            }
+        }
+
+        var ordered = new ArrayDeque<>(groups.stream().flatMap(List::stream).toList());
+        for (int box = 0; box < boxes.size(); box++) {
+            fillUnlocked(boxes.get(box), contents.get(box), ordered);
+        }
+        if (!ordered.isEmpty()) {
+            throw new IllegalStateException("Insufficient unlocked box capacity");
+        }
+    }
+
+    private static <K> void copyLockedCells(
+            List<QuickCrossBoxSortStacks.Box<K>> boxes, List<List<QuickCrossBoxSortStacks.Stack<K>>> contents
+    ) {
+        for (int box = 0; box < boxes.size(); box++) {
+            var original = boxes.get(box);
+            for (int cell = 0; cell < 27; cell++) {
+                if (original.isLocked(cell)) {
+                    contents.get(box).set(cell, original.slots().get(cell));
+                }
+            }
+        }
+    }
+
+    private static <K> int assignPureWithLockedCells(
+            List<QuickCrossBoxSortStacks.Box<K>> boxes,
+            List<List<QuickCrossBoxSortStacks.Stack<K>>> groups,
+            List<? extends List<QuickCrossBoxSortStacks.Stack<K>>> contents
+    ) {
+        var movable = new LinkedHashMap<K, ArrayDeque<QuickCrossBoxSortStacks.Stack<K>>>();
+        for (var group : groups) {
+            movable.put(group.getFirst().key(), new ArrayDeque<>(group));
+        }
+        var spareBoxes = new ArrayList<Integer>();
+        for (int box = 0; box < boxes.size(); box++) {
+            var fixed = contents.get(box).stream().filter(Objects::nonNull)
+                    .map(QuickCrossBoxSortStacks.Stack::key).distinct().toList();
+            if (fixed.size() > 1) {
+                return -1;
+            }
+            if (fixed.isEmpty()) {
+                spareBoxes.add(box);
+            } else {
+                var matching = movable.get(fixed.getFirst());
+                if (matching != null) {
+                    fillUnlocked(boxes.get(box), contents.get(box), matching);
+                }
+            }
+        }
+
+        int missing = 0;
+        var remaining = movable.values().stream().sorted(Comparator.comparingInt(
+                (ArrayDeque<QuickCrossBoxSortStacks.Stack<K>> group) -> group.size()
+        ).reversed()).toList();
+        for (var group : remaining) {
+            while (!group.isEmpty()) {
+                int smallestFit = -1;
+                int largest = -1;
+                int fitCapacity = 28;
+                int largestCapacity = 0;
+                for (int box : spareBoxes) {
+                    int capacity = 27 - Integer.bitCount(boxes.get(box).lockedCells());
+                    if (capacity >= group.size() && capacity < fitCapacity) {
+                        smallestFit = box;
+                        fitCapacity = capacity;
+                    }
+                    if (capacity > largestCapacity) {
+                        largest = box;
+                        largestCapacity = capacity;
+                    }
+                }
+                int chosen = smallestFit >= 0 ? smallestFit : largest;
+                if (chosen < 0) {
+                    // 用完整空盒估算还需拆出的盒子，锁住的空格也不能计入容量。
+                    missing += (group.size() + 26) / 27;
+                    break;
+                }
+                fillUnlocked(boxes.get(chosen), contents.get(chosen), group);
+                spareBoxes.remove(Integer.valueOf(chosen));
+            }
+        }
+        return missing;
+    }
+
+    private static <K> void fillUnlocked(
+            QuickCrossBoxSortStacks.Box<K> box,
+            List<QuickCrossBoxSortStacks.Stack<K>> contents,
+            ArrayDeque<QuickCrossBoxSortStacks.Stack<K>> stacks
+    ) {
+        for (int cell = 0; cell < 27 && !stacks.isEmpty(); cell++) {
+            if (!box.isLocked(cell)) {
+                contents.set(cell, stacks.removeFirst());
+            }
+        }
+    }
+
+    private static <K> List<List<QuickCrossBoxSortStacks.Stack<K>>> pureChunks(
+            List<List<QuickCrossBoxSortStacks.Stack<K>>> groups
     ) {
         List<List<QuickCrossBoxSortStacks.Stack<K>>> chunks = new ArrayList<>();
         for (var group : groups) {
@@ -343,7 +549,17 @@ public final class QuickCrossBoxSortPlanner {
                 chunks.add(group.subList(start, Math.min(start + 27, group.size())));
             }
         }
+        return chunks;
+    }
+
+    private static <K> void assignChunks(
+            List<List<QuickCrossBoxSortStacks.Stack<K>>> chunks,
+            List<List<QuickCrossBoxSortStacks.Stack<K>>> contents,
+            List<QuickCrossBoxSortStacks.Box<K>> boxes,
+            boolean minimizeClicks
+    ) {
         var boxCounts = boxes.stream().map(box -> stackCounts(box.slots())).toList();
+        int retentionWeight = boxes.size() * 27 + 1;
         int[][] retained = new int[chunks.size()][boxes.size()];
         for (int chunk = 0; chunk < chunks.size(); chunk++) {
             var required = stackCounts(chunks.get(chunk));
@@ -353,7 +569,18 @@ public final class QuickCrossBoxSortPlanner {
                 for (var stack : required.entrySet()) {
                     overlap += Math.min(stack.getValue(), available.getOrDefault(stack.getKey(), 0));
                 }
-                retained[chunk][box] = overlap;
+                if (minimizeClicks) {
+                    // 整体保留的堆数优先，同分时尽量保留原槽位。
+                    int fixedSlots = 0;
+                    for (int slot = 0; slot < chunks.get(chunk).size(); slot++) {
+                        if (Objects.equals(chunks.get(chunk).get(slot), boxes.get(box).slots().get(slot))) {
+                            fixedSlots++;
+                        }
+                    }
+                    retained[chunk][box] = overlap * retentionWeight + fixedSlots;
+                } else {
+                    retained[chunk][box] = overlap;
+                }
             }
         }
         int[] assignedBoxes = maximumRetentionAssignment(retained);
@@ -569,6 +796,11 @@ public final class QuickCrossBoxSortPlanner {
             targets = List.copyOf(targets);
             swapCycles = List.copyOf(swapCycles);
         }
+
+        public boolean isPure() {
+            return targets.stream().allMatch(box -> box.slots().stream().filter(Objects::nonNull)
+                    .map(QuickCrossBoxSortStacks.Stack::key).distinct().limit(2).count() < 2);
+        }
     }
 
     private record Position(int box, int slot) {
@@ -582,10 +814,12 @@ public final class QuickCrossBoxSortPlanner {
 
     private static final class MutableBox<K> {
         final int inventorySlot;
+        final int lockedCells;
         final List<MutableStack<K>> slots = new ArrayList<>();
 
         MutableBox(QuickCrossBoxSortStacks.Box<K> box) {
             inventorySlot = box.inventorySlot();
+            lockedCells = box.lockedCells();
             for (var stack : box.slots()) {
                 slots.add(stack == null ? null : new MutableStack<>(stack));
             }

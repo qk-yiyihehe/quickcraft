@@ -16,17 +16,26 @@ public final class QuickCrossBoxSortInventory {
     }
 
     public static ScanResult scan(Inventory inventory, java.util.function.IntPredicate locked) {
-        return scan(36, inventory::getItem, locked);
+        return scan(36, inventory::getItem, locked, QuickCrossBoxSortProtection::lockedCells);
     }
 
     public static ScanResult scan(net.minecraft.world.Container inventory) {
-        return scan(inventory.getContainerSize(), inventory::getItem, slot -> false);
+        return scan(inventory, slot -> false);
+    }
+
+    static ScanResult scan(net.minecraft.world.Container inventory, java.util.function.IntPredicate excluded) {
+        return scan(inventory, excluded, slot -> 0);
+    }
+
+    static ScanResult scan(net.minecraft.world.Container inventory, java.util.function.IntPredicate excluded, java.util.function.IntUnaryOperator lockedCells) {
+        return scan(inventory.getContainerSize(), inventory::getItem, excluded, lockedCells);
     }
 
     private static ScanResult scan(
             int size,
             java.util.function.IntFunction<ItemStack> items,
-            java.util.function.IntPredicate locked
+            java.util.function.IntPredicate locked,
+            java.util.function.IntUnaryOperator lockedCells
     ) {
         List<Integer> stagingSlots = new ArrayList<>();
         List<QuickCrossBoxSortStacks.Box<QuickCrossBoxSortStackKey>> boxes = new ArrayList<>();
@@ -55,7 +64,7 @@ public final class QuickCrossBoxSortInventory {
             }
             // 已装满的同类整盒不再参与搬运，保留原项目的整盒保护。
             if (contents.stream().anyMatch(java.util.Objects::nonNull) && !isHomogeneousCapacityFull(contents)) {
-                boxes.add(new QuickCrossBoxSortStacks.Box<>(slot, contents));
+                boxes.add(new QuickCrossBoxSortStacks.Box<>(slot, contents, lockedCells.applyAsInt(slot)));
             }
         }
         return new ScanResult(List.copyOf(stagingSlots), List.copyOf(boxes));
@@ -92,7 +101,7 @@ public final class QuickCrossBoxSortInventory {
                 .allMatch(ItemStack::isEmpty);
     }
 
-    private static NonNullList<ItemStack> storedItems(ItemStack stack) {
+    static NonNullList<ItemStack> storedItems(ItemStack stack) {
         NonNullList<ItemStack> items = NonNullList.withSize(27, ItemStack.EMPTY);
         stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).copyInto(items);
         return items;

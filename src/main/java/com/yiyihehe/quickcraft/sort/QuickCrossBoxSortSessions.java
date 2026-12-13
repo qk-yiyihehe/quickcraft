@@ -62,63 +62,75 @@ public final class QuickCrossBoxSortSessions {
             remote = QuickCrossBoxSortIntegratedSession.create(client, screen, onePerBox, menuSlots);
             return;
         }
-        if (playerInventory && inventoryView != null
-                && QuickCrossBoxSortServerSession.tryStart(client, inventoryView, onePerBox)) {
+        if (QuickCrossBoxSortServerSession.tryStart(client, screen, menuSlots, playerInventory, onePerBox)) {
             return;
         }
         if (!com.yiyihehe.quickcraft.compat.QuickShulkerConnection.canOpen()) {
             message(screen, "quickshulker_unavailable");
             return;
         }
-        if (playerInventory) {
-            containerSlots = null;
-            if (QuickCrossBoxSortInventory.scan(player.getInventory()).boxes().isEmpty()) {
-                message(screen, "nothing_to_sort");
+        var menu = player.currentScreenHandler;
+        var chest = playerInventory ? null : new net.minecraft.inventory.SimpleInventory(
+                menuSlots.stream().map(slot -> menu.getSlot(slot).getStack().copy()).toArray(ItemStack[]::new)
+        );
+        var boxes = playerInventory ? QuickCrossBoxSortInventory.scan(player.getInventory()).boxes()
+                : QuickCrossBoxSortInventory.scan(chest).boxes();
+        if (boxes.isEmpty()) {
+            message(screen, "nothing_to_sort");
+            return;
+        }
+        var singles = !onePerBox ? java.util.List.<Integer>of()
+                : playerInventory ? QuickCrossBoxSortSpares.singles(player.getInventory())
+                : QuickCrossBoxSortSpares.singles(chest, slot -> false);
+        Deque<int[]> pendingSplits = new ArrayDeque<>();
+        if (onePerBox) {
+            if (playerInventory) {
+                for (int[] split : QuickCrossBoxSortSpares.planSplits(player.getInventory())) {
+                    pendingSplits.add(new int[] { inventoryMenuSlot(split[0]), inventoryMenuSlot(split[1]) });
+                }
+            } else {
+                int missing = Math.max(0, QuickCrossBoxSortSpares.needed(boxes) - boxes.size() - singles.size());
+                for (var split : QuickCrossBoxSortSpares.splits(chest, slot -> false, missing, false)) {
+                    pendingSplits.add(new int[] { menuSlots.get(split.sourceSlot()), menuSlots.get(split.targetSlot()) });
+                }
+            }
+        }
+        if (pendingSplits.isEmpty()) {
+            try {
+                var plan = QuickCrossBoxSortPlanner.planWithLocks(
+                        boxes, singles, QuickCrossBoxSort.comparator(), onePerBox, true,
+                        playerInventory ? QuickCrossBoxSortProtection::lockedCells : slot -> 0
+                );
+                if (plan.merges().isEmpty() && plan.swapCycles().isEmpty()
+                        && (playerInventory ? QuickCrossBoxSortEmptyMerges.plan(player.getInventory())
+                        : QuickCrossBoxSortEmptyMerges.plan(chest)).isEmpty()) {
+                    message(screen, "already_sorted");
+                    return;
+                }
+            } catch (RuntimeException exception) {
+                QuickCrossBoxSort.LOGGER.warn("Failed to plan cross-box sorting", exception);
+                message(screen, "plan_failed");
                 return;
             }
+        }
+        if (playerInventory) {
+            containerSlots = null;
             if (player.currentScreenHandler != player.playerScreenHandler) {
                 player.closeHandledScreen();
-                client.setScreen(new InventoryScreen(player));
-            }
-            splits = new ArrayDeque<>();
-            if (onePerBox) {
-                for (int[] split : QuickCrossBoxSortSpares.planSplits(player.getInventory())) {
-                    splits.add(new int[] { inventoryMenuSlot(split[0]), inventoryMenuSlot(split[1]) });
-                }
+                inventoryView = new InventoryScreen(player);
+                client.setScreen(inventoryView);
             }
         } else {
             long free = java.util.stream.IntStream.range(0, 36).filter(
-                    slot -> !QuickCrossBoxSortProtection.isLocked(slot) && player.getInventory().getStack(slot)
-                            .isEmpty()
+                    slot -> !QuickCrossBoxSortProtection.isLocked(slot) && player.getInventory().getStack(slot).isEmpty()
             ).count();
             if (free < 2) {
                 message(screen, "container_space");
                 return;
             }
             containerSlots = java.util.List.copyOf(menuSlots);
-            var menu = player.currentScreenHandler;
-            var inventory = new net.minecraft.inventory.SimpleInventory(
-                    menuSlots.stream().map(slot -> menu.getSlot(slot).getStack().copy()).toArray(ItemStack[]::new)
-            );
-            var boxes = QuickCrossBoxSortInventory.scan(inventory).boxes();
-            if (boxes.isEmpty()) {
-                message(screen, "nothing_to_sort");
-                return;
-            }
-            int missing = Math.max(
-                    0,
-                    QuickCrossBoxSortSpares.needed(boxes) - boxes.size() - QuickCrossBoxSortSpares.singles(
-                            inventory,
-                            slot -> false
-                    ).size()
-            );
-            splits = new ArrayDeque<>();
-            if (onePerBox) {
-                for (var split : QuickCrossBoxSortSpares.splits(inventory, slot -> false, missing, false)) {
-                    splits.add(new int[] { menuSlots.get(split.sourceSlot()), menuSlots.get(split.targetSlot()) });
-                }
-            }
         }
+        splits = pendingSplits;
         splitMenu = player.currentScreenHandler;
         splitScreen = client.currentScreen;
         if (splits.isEmpty()) {
@@ -138,7 +150,10 @@ public final class QuickCrossBoxSortSessions {
     }
 
     public boolean blocksInventoryInput(Screen screen) {
-        return inventoryView != null && screen == inventoryView && isRunning();
+        return QuickCrossBoxSortServerSession.blocksInput(screen)
+                || (active != null && active.showsContainer(screen))
+                || (splits != null && splitScreen == screen)
+                || (inventoryView != null && screen == inventoryView && isRunning());
     }
 
     public boolean blocksInventoryClicks() {
@@ -183,6 +198,7 @@ public final class QuickCrossBoxSortSessions {
                     active.cancel(client);
                 }
                 if (!active.tick(client)) {
+                    active.releaseScreen(client);
                     active = null;
                 }
             } else if (remote != null) {
@@ -250,7 +266,7 @@ public final class QuickCrossBoxSortSessions {
     private void begin(MinecraftClient client) {
         active = QuickCrossBoxSortSession.create(client, onePerBox, containerSlots);
         if (active != null) {
-            active.enterBackgroundMode(client, inventoryView);
+            active.enterBackgroundMode(inventoryView);
         }
     }
 

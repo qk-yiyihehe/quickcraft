@@ -42,8 +42,12 @@ public final class QuickCrossBoxSort implements ClientModInitializer {
         com.yiyihehe.quickcraft.render.QuickCrossBoxSortStatus.show(screen, text);
     }
 
-    public static boolean reportPlan(Screen screen, int required, int available, boolean onePerBox) {
-        boolean groupedFallback = onePerBox && required > available;
+    public static boolean reportPlan(Screen screen, int required, int available, boolean onePerBox, boolean pure) {
+        boolean groupedFallback = onePerBox && !pure;
+        if (groupedFallback && required <= available) {
+            message(screen, Text.translatable("quickcraft.message.cross_box_sort.locked_cells_grouped"));
+            return true;
+        }
         message(
                 screen,
                 groupedFallback ? Text.translatable(
@@ -60,7 +64,7 @@ public final class QuickCrossBoxSort implements ClientModInitializer {
                 screen,
                 groupedFallback ? Text.translatableWithFallback(
                         "quickcraft.message.cross_box_sort.completed_grouped",
-                        "Too few boxes, grouped by type: %s freed, %s left, %s moves",
+                        "Grouped by type: %s freed, %s left, %s moves",
                         emptied,
                         remaining,
                         moves

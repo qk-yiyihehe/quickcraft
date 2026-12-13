@@ -11,12 +11,24 @@ public record QuickCrossBoxSortRequest(
         int menuId,
         List<Integer> menuSlots,
         List<Target> targets,
-        List<QuickCrossBoxSortSpares.Spare> splits
+        List<QuickCrossBoxSortSpares.Spare> splits,
+        List<Integer> lockedCells
 ) {
     public QuickCrossBoxSortRequest {
         targets = List.copyOf(targets);
         splits = List.copyOf(splits);
         menuSlots = List.copyOf(menuSlots);
+        lockedCells = List.copyOf(lockedCells);
+    }
+
+    public QuickCrossBoxSortRequest(
+            int menuId, List<Integer> menuSlots, List<Target> targets, List<QuickCrossBoxSortSpares.Spare> splits
+    ) {
+        this(menuId, menuSlots, targets, splits, List.of());
+    }
+
+    int lockedCells(int slot) {
+        return lockedCells.isEmpty() ? 0 : lockedCells.get(slot);
     }
 
     public record Source(int index, int amount) {
@@ -33,13 +45,14 @@ public record QuickCrossBoxSortRequest(
             List<QuickCrossBoxSortStacks.Box<QuickCrossBoxSortStackKey>> targets,
             List<QuickCrossBoxSortSpares.Spare> splits,
             int menuId,
-            List<Integer> menuSlots
+            List<Integer> menuSlots,
+            List<Integer> lockedCells
     ) {
         Map<QuickCrossBoxSortStackKey, ArrayDeque<int[]>> pools = new HashMap<>();
         for (var box : boxes) {
             for (int slot = 0; slot < 27; slot++) {
                 var stack = box.slots().get(slot);
-                if (stack != null) {
+                if (stack != null && !box.isLocked(slot)) {
                     pools.computeIfAbsent(stack.key(), key -> new ArrayDeque<>()).addLast(
                             new int[] { box.inventorySlot() * 27 + slot, stack.count() }
                     );
@@ -49,9 +62,10 @@ public record QuickCrossBoxSortRequest(
         List<Target> result = new ArrayList<>();
         for (var box : targets) {
             List<List<Source>> slots = new ArrayList<>(27);
-            for (var stack : box.slots()) {
+            for (int slot = 0; slot < 27; slot++) {
+                var stack = box.slots().get(slot);
                 List<Source> parts = new ArrayList<>();
-                if (stack != null) {
+                if (stack != null && !box.isLocked(slot)) {
                     var pool = pools.get(stack.key());
                     int remaining = stack.count();
                     while (remaining > 0) {
@@ -75,6 +89,6 @@ public record QuickCrossBoxSortRequest(
         if (pools.values().stream().anyMatch(pool -> !pool.isEmpty())) {
             throw new IllegalStateException("Unconsumed source stack");
         }
-        return new QuickCrossBoxSortRequest(menuId, menuSlots, result, splits);
+        return new QuickCrossBoxSortRequest(menuId, menuSlots, result, splits, lockedCells);
     }
 }

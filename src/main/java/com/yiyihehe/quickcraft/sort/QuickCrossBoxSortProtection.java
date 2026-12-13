@@ -20,9 +20,13 @@ public final class QuickCrossBoxSortProtection {
         return -1;
     }
 
+    static int lockedCells(int inventorySlot) {
+        return QuickContainerLock.inventoryShulkerLockedCells(inventorySlot);
+    }
+
     public static boolean isLocked(int inventorySlot) {
         var player = MinecraftClient.getInstance().player;
-        if (player == null) {
+        if (player == null || QuickContainerLock.isInventoryShulkerLocked(inventorySlot)) {
             return true;
         }
         for (var slot : player.playerScreenHandler.slots) {

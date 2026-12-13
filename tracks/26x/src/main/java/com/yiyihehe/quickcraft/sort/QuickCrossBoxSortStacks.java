@@ -17,9 +17,17 @@ public final class QuickCrossBoxSortStacks {
         }
     }
 
-    public record Box<K>(int inventorySlot, List<Stack<K>> slots) {
+    public record Box<K>(int inventorySlot, List<Stack<K>> slots, int lockedCells) {
+        public Box(int inventorySlot, List<Stack<K>> slots) {
+            this(inventorySlot, slots, 0);
+        }
+
         public Box {
             slots = Collections.unmodifiableList(new ArrayList<>(slots));
+        }
+
+        public boolean isLocked(int cell) {
+            return (lockedCells & (1 << cell)) != 0;
         }
     }
 

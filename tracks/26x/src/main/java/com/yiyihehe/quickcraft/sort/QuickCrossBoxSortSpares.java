@@ -34,6 +34,19 @@ public final class QuickCrossBoxSortSpares {
         return needed;
     }
 
+    static int missing(
+            List<QuickCrossBoxSortStacks.Box<QuickCrossBoxSortStackKey>> boxes, List<Integer> singles,
+            java.util.function.IntUnaryOperator lockedCells
+    ) {
+        if (boxes.stream().anyMatch(box -> box.lockedCells() != 0)
+                || singles.stream().anyMatch(slot -> lockedCells.applyAsInt(slot) != 0)) {
+            return QuickCrossBoxSortPlanner.additionalPureBoxes(
+                    boxes, singles, com.yiyihehe.quickcraft.QuickCrossBoxSort.comparator(), lockedCells
+            );
+        }
+        return Math.max(0, needed(boxes) - boxes.size() - singles.size());
+    }
+
     public static List<Integer> singles(Inventory inventory) {
         return singles(inventory, QuickCrossBoxSortProtection::isLocked);
     }
@@ -55,7 +68,8 @@ public final class QuickCrossBoxSortSpares {
     }
 
     public static List<Spare> splits(Inventory inventory, int missing, boolean reserveWorkspace) {
-        return splits(inventory, QuickCrossBoxSortProtection::isLocked, missing, reserveWorkspace);
+        return splits(inventory, slot -> QuickCrossBoxSortProtection.isLocked(slot)
+                || QuickCrossBoxSortProtection.lockedCells(slot) != 0, missing, reserveWorkspace);
     }
 
     public static List<Spare> splits(
@@ -91,7 +105,7 @@ public final class QuickCrossBoxSortSpares {
     public static List<int[]> planSplits() {
         Inventory inventory = Minecraft.getInstance().player.getInventory();
         var boxes = QuickCrossBoxSortInventory.scan(inventory).boxes();
-        int missing = Math.max(0, needed(boxes) - boxes.size() - singles(inventory).size());
+        int missing = missing(boxes, singles(inventory), QuickCrossBoxSortProtection::lockedCells);
         return splits(inventory, missing, true).stream().map(s -> new int[] { s.sourceSlot(), s.targetSlot() })
                 .toList();
     }

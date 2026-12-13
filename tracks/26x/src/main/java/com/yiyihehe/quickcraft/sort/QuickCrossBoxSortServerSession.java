@@ -10,11 +10,16 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
 
@@ -26,14 +31,14 @@ public final class QuickCrossBoxSortServerSession {
 
     private final ClientPacketListener connection;
     private final LocalPlayer owner;
-    private final InventoryScreen screen;
+    private final Screen screen;
     private final boolean repairOnly;
     private final boolean groupedFallback;
     private int age;
     private boolean waiting = true;
 
     private QuickCrossBoxSortServerSession(
-            ClientPacketListener connection, LocalPlayer owner, InventoryScreen screen,
+            ClientPacketListener connection, LocalPlayer owner, Screen screen,
             boolean repairOnly, boolean groupedFallback
     ) {
         this.connection = connection;
@@ -52,6 +57,18 @@ public final class QuickCrossBoxSortServerSession {
         PayloadTypeRegistry.serverboundPlay().register(
                 QuickCrossBoxSortServerPayloads.Request.ID, QuickCrossBoxSortServerPayloads.Request.CODEC
         );
+        PayloadTypeRegistry.serverboundPlay().register(
+                QuickCrossBoxSortServerPayloads.ContainerRequest.ID,
+                QuickCrossBoxSortServerPayloads.ContainerRequest.CODEC
+        );
+        PayloadTypeRegistry.serverboundPlay().register(
+                QuickCrossBoxSortServerPayloads.InventoryRequest.ID,
+                QuickCrossBoxSortServerPayloads.InventoryRequest.CODEC
+        );
+        PayloadTypeRegistry.serverboundPlay().register(
+                QuickCrossBoxSortServerPayloads.ProtectedInventoryRequest.ID,
+                QuickCrossBoxSortServerPayloads.ProtectedInventoryRequest.CODEC
+        );
         PayloadTypeRegistry.clientboundPlay().register(
                 QuickCrossBoxSortServerPayloads.Result.ID, QuickCrossBoxSortServerPayloads.Result.CODEC
         );
@@ -65,34 +82,112 @@ public final class QuickCrossBoxSortServerSession {
         return pending != null && pending.waiting;
     }
 
-    static boolean tryStart(Minecraft client, InventoryScreen screen, boolean onePerBox) {
+    static boolean blocksInput(Screen screen) {
+        return isWaiting() && pending.screen == screen;
+    }
+
+    static boolean tryStart(
+            Minecraft client, AbstractContainerScreen<?> screen, List<Integer> menuSlots, boolean playerInventory, boolean onePerBox
+    ) {
         var player = client.player;
         var connection = client.getConnection();
-        if (!registered || player == null || connection == null || player.containerMenu != player.inventoryMenu
-                || !ClientPlayNetworking.canSend(QuickCrossBoxSortServerPayloads.Request.ID)) {
+        if (!registered || player == null || connection == null) {
+            return false;
+        }
+        var menu = player.containerMenu;
+        if (menu != screen.getMenu()) {
+            return false;
+        }
+        boolean protectedInventory = playerInventory
+                && ClientPlayNetworking.canSend(QuickCrossBoxSortServerPayloads.ProtectedInventoryRequest.ID);
+        boolean scopedInventory = playerInventory
+                && (protectedInventory || ClientPlayNetworking.canSend(QuickCrossBoxSortServerPayloads.InventoryRequest.ID));
+        if (playerInventory && !scopedInventory
+                && (!(screen instanceof InventoryScreen) || menu != player.inventoryMenu
+                || !ClientPlayNetworking.canSend(QuickCrossBoxSortServerPayloads.Request.ID))) {
+            return false;
+        }
+        if (!playerInventory && !ClientPlayNetworking.canSend(QuickCrossBoxSortServerPayloads.ContainerRequest.ID)) {
             return false;
         }
         if (pending != null && pending.connection == connection) {
             message(screen, "server_pending");
             return true;
         }
-        var inventory = player.getInventory();
-        for (int slot = 0; slot < INVENTORY_SIZE; slot++) {
-            if (QuickCrossBoxSortProtection.isLocked(slot)) {
+
+        Container inventory;
+        int size;
+        long selected = 0;
+        List<Integer> lockedCells = new ArrayList<>();
+        if (scopedInventory) {
+            var playerSlots = player.getInventory();
+            for (int menuSlot : menuSlots) {
+                var slot = menu.getSlot(menuSlot);
+                int index = slot.getContainerSlot();
+                if (slot.container != playerSlots || index < 0 || index >= INVENTORY_SIZE) {
+                    return false;
+                }
+                selected |= 1L << index;
+            }
+            if (selected == 0) {
                 return false;
             }
+            // 容器界面的背包槽号会随上半区大小变化，协议统一使用背包自身的槽号。
+            size = Long.bitCount(selected);
+            ItemStack[] stacks = new ItemStack[size];
+            int denseSlot = 0;
+            for (int index = 0; index < INVENTORY_SIZE; index++) {
+                if ((selected & (1L << index)) != 0) {
+                    lockedCells.add(QuickCrossBoxSortProtection.lockedCells(index));
+                    stacks[denseSlot++] = playerSlots.getItem(index).copy();
+                }
+            }
+            inventory = new SimpleContainer(stacks);
+        } else if (playerInventory) {
+            for (int slot = 0; slot < INVENTORY_SIZE; slot++) {
+                if (QuickCrossBoxSortProtection.isLocked(slot) || QuickCrossBoxSortProtection.lockedCells(slot) != 0) {
+                    return false;
+                }
+            }
+            inventory = player.getInventory();
+            size = INVENTORY_SIZE;
+        } else {
+            if (!(menu instanceof ChestMenu chest)) {
+                return false;
+            }
+            int chestSize = chest.getRowCount() * 9;
+            if (chestSize > QuickCrossBoxSortServerPayloads.MAX_CONTAINER_BOXES || menuSlots.isEmpty()) {
+                return false;
+            }
+            // 协议里的密集下标按箱子槽号排列，锁住或不参与整理的槽不加入掩码。
+            List<Integer> orderedSlots = menuSlots.stream().sorted().toList();
+            size = orderedSlots.size();
+            ItemStack[] stacks = new ItemStack[size];
+            for (int index = 0; index < size; index++) {
+                int slot = orderedSlots.get(index);
+                if (slot < 0 || slot >= chestSize || (selected & (1L << slot)) != 0) {
+                    return false;
+                }
+                selected |= 1L << slot;
+                stacks[index] = menu.getSlot(slot).getItem().copy();
+            }
+            inventory = new SimpleContainer(stacks);
         }
-        IntPredicate excluded = slot -> slot >= INVENTORY_SIZE
+        if (!protectedInventory && lockedCells.stream().anyMatch(mask -> mask != 0)) {
+            return false;
+        }
+        java.util.function.IntUnaryOperator cellLocks = slot -> lockedCells.isEmpty() ? 0 : lockedCells.get(slot);
+        IntPredicate excluded = slot -> slot >= size
                 || QuickCrossBoxSortServerBoxAccess.isUnsupported(inventory.getItem(slot));
-        var boxes = QuickCrossBoxSortInventory.scan(inventory, excluded).boxes();
+        var boxes = QuickCrossBoxSortInventory.scan(inventory, excluded, cellLocks).boxes();
         boolean repairOnly = boxes.isEmpty();
         if (repairOnly) {
             boolean needsRepair = false;
-            for (int slot = 0; slot < INVENTORY_SIZE && !needsRepair; slot++) {
+            for (int slot = 0; playerInventory && slot < size && !needsRepair; slot++) {
                 ItemStack box = inventory.getItem(slot);
-                needsRepair = !excluded.test(slot) && QuickCrossBoxSortInventory.isOrdinaryEmptyShulker(box)
-                        && !ItemContainerContents.EMPTY.equals(
-                                box.get(DataComponents.CONTAINER));
+                needsRepair = !excluded.test(slot) && cellLocks.applyAsInt(slot) == 0
+                        && QuickCrossBoxSortInventory.isOrdinaryEmptyShulker(box)
+                        && !ItemContainerContents.EMPTY.equals(box.get(DataComponents.CONTAINER));
             }
             if (!needsRepair) {
                 message(screen, "nothing_to_sort");
@@ -102,34 +197,55 @@ public final class QuickCrossBoxSortServerSession {
 
         int needed = 0;
         int available = 0;
+        boolean pure = true;
         QuickCrossBoxSortRequest request;
         if (repairOnly) {
             request = new QuickCrossBoxSortRequest(0, List.of(), List.of(), List.of());
         } else {
             needed = QuickCrossBoxSortSpares.needed(boxes);
             var singles = onePerBox ? QuickCrossBoxSortSpares.singles(inventory, excluded) : List.<Integer>of();
-            int missing = Math.max(0, needed - boxes.size() - singles.size());
-            var splits = onePerBox ? QuickCrossBoxSortSpares.splits(inventory, excluded, missing, false)
+            int missing = onePerBox ? QuickCrossBoxSortSpares.missing(boxes, singles, cellLocks) : 0;
+            var splits = onePerBox ? QuickCrossBoxSortSpares.splits(
+                    inventory, slot -> excluded.test(slot) || cellLocks.applyAsInt(slot) != 0, missing, false
+            )
                     : List.<QuickCrossBoxSortSpares.Spare>of();
             var spares = new ArrayList<>(singles);
             splits.forEach(split -> spares.add(split.targetSlot()));
-            var plan = QuickCrossBoxSortPlanner.plan(boxes, spares, QuickCrossBoxSort.comparator(), onePerBox);
+            var plan = QuickCrossBoxSortPlanner.planWithLocks(
+                    boxes, spares, QuickCrossBoxSort.comparator(), onePerBox, false, cellLocks
+            );
+            pure = plan.isPure();
             available = plan.targets().size();
-            request = QuickCrossBoxSortRequest.create(boxes, plan.targets(), splits, 0, List.of());
-            if (!QuickCrossBoxSortServerPayloads.Request.canEncode(request)) {
+            request = QuickCrossBoxSortRequest.create(boxes, plan.targets(), splits, 0, List.of(), lockedCells);
+            if (!QuickCrossBoxSortServerPayloads.canEncode(request, playerInventory)) {
                 return false;
             }
         }
 
         try {
-            ClientPlayNetworking.send(new QuickCrossBoxSortServerPayloads.Request(request));
+            if (playerInventory && !scopedInventory) {
+                ClientPlayNetworking.send(new QuickCrossBoxSortServerPayloads.Request(request));
+            } else {
+                var selection = new QuickCrossBoxSortServerPayloads.ContainerRequest(
+                        menu.containerId, menu.getStateId(), selected, request
+                );
+                if (protectedInventory) {
+                    ClientPlayNetworking.send(new QuickCrossBoxSortServerPayloads.ProtectedInventoryRequest(
+                            selection, lockedCells
+                    ));
+                } else if (scopedInventory) {
+                    ClientPlayNetworking.send(new QuickCrossBoxSortServerPayloads.InventoryRequest(selection));
+                } else {
+                    ClientPlayNetworking.send(selection);
+                }
+            }
         } catch (IllegalStateException exception) {
             QuickCrossBoxSort.LOGGER.debug("Cross-box sorting channel is no longer available", exception);
             return false;
         }
-        pending = new QuickCrossBoxSortServerSession(connection, player, screen, repairOnly, onePerBox && needed > available);
+        pending = new QuickCrossBoxSortServerSession(connection, player, screen, repairOnly, onePerBox && !pure);
         if (!repairOnly) {
-            QuickCrossBoxSort.reportPlan(screen, needed, available, onePerBox);
+            QuickCrossBoxSort.reportPlan(screen, needed, available, onePerBox, pure);
         }
         return true;
     }
@@ -178,7 +294,7 @@ public final class QuickCrossBoxSortServerSession {
         }
     }
 
-    private static void message(InventoryScreen screen, String key) {
+    private static void message(Screen screen, String key) {
         QuickCrossBoxSort.message(screen, Component.translatable("quickcraft.message.cross_box_sort." + key));
     }
 }
