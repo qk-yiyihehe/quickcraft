@@ -1796,10 +1796,14 @@ public final class QuickCraftConfigs implements IConfigHandler {
     }
 
     public static void setActionButtonOffset(String key, int x, int y) {
+        setActionButtonOffset(key, x, y, 0);
+    }
+
+    public static void setActionButtonOffset(String key, int x, int y, int rowGap) {
         if (x == 0 && y == 0) {
             BUTTON_OFFSETS.remove(key);
         } else {
-            BUTTON_OFFSETS.put(key, new ButtonOffset(x, y));
+            BUTTON_OFFSETS.put(key, new ButtonOffset(x, y, rowGap));
         }
     }
 
@@ -2017,22 +2021,7 @@ public final class QuickCraftConfigs implements IConfigHandler {
         if (positions == null) {
             return;
         }
-        for (Map.Entry<String, JsonElement> entry : positions.entrySet()) {
-            if (!entry.getValue().isJsonObject()) {
-                continue;
-            }
-            JsonObject offset = entry.getValue().getAsJsonObject();
-            JsonElement x = offset.get("x");
-            JsonElement y = offset.get("y");
-            if (x != null
-                    && y != null
-                    && x.isJsonPrimitive()
-                    && x.getAsJsonPrimitive().isNumber()
-                    && y.isJsonPrimitive()
-                    && y.getAsJsonPrimitive().isNumber()) {
-                BUTTON_OFFSETS.put(entry.getKey(), new ButtonOffset(x.getAsInt(), y.getAsInt()));
-            }
-        }
+        QuickButtonPositions.read(positions, BUTTON_OFFSETS);
         migrateMaterialButtonPositions(positions.keySet());
     }
 
@@ -2062,18 +2051,15 @@ public final class QuickCraftConfigs implements IConfigHandler {
     }
 
     private static void writeButtonPositions(JsonObject root) {
-        JsonObject positions = new JsonObject();
-        BUTTON_OFFSETS.forEach((key, offset) -> {
-            JsonObject value = new JsonObject();
-            value.addProperty("x", offset.x());
-            value.addProperty("y", offset.y());
-            positions.add(key, value);
-        });
-        root.add(BUTTON_POSITIONS_KEY, positions);
+        root.add(BUTTON_POSITIONS_KEY, QuickButtonPositions.write(BUTTON_OFFSETS));
     }
 
-    public record ButtonOffset(int x, int y) {
+    public record ButtonOffset(int x, int y, int rowGap) {
         private static final ButtonOffset ZERO = new ButtonOffset(0, 0);
+
+        public ButtonOffset(int x, int y) {
+            this(x, y, 0);
+        }
     }
 
     private static void applyLegacyContainerToolMappings(JsonObject containerTools) {

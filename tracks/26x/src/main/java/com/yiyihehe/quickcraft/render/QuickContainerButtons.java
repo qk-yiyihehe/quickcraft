@@ -36,10 +36,11 @@ public final class QuickContainerButtons {
     ) {
         QuickContainerLock.bindCurrentScreen(screen);
         int right = left + width;
+        int upper = top + 4;
         int bottom = top + height - 96;
         boolean stashVisible = QuickCraftConfigs.isQuickStashButtonVisible();
         if (stashVisible && (stash == null || !screen.children().contains(stash))) {
-            stash = new QuickStashButton(right - 50, top + 4, button -> {
+            stash = new QuickStashButton(right - 50, upper, button -> {
                 if (QuickCraftKeyBindings.isAltDown()) {
                     QuickShulkerStash.stashContainer(screen);
                 } else {
@@ -51,7 +52,7 @@ public final class QuickContainerButtons {
             );
             add.accept(stash);
         }
-        position(stash, stashVisible, right - 50, top + 4);
+        position(stash, stashVisible, right - 50, upper, bottom);
         if (stashVisible && (retrieve == null || !screen.children().contains(retrieve))) {
             retrieve = new QuickRetrieveButton(right - 50, bottom, button -> {
                 if (QuickCraftKeyBindings.isAltDown()) {
@@ -65,13 +66,13 @@ public final class QuickContainerButtons {
             );
             add.accept(retrieve);
         }
-        position(retrieve, stashVisible, right - 50, bottom);
+        position(retrieve, stashVisible, right - 50, bottom, upper);
 
         boolean sortVisible = QuickCraftConfigs.isQuickSortButtonVisible();
         if (sortVisible && (containerSort == null || !screen.children().contains(containerSort))) {
             containerSort = new QuickSortButton(
                     right - 34,
-                    top + 4,
+                    upper,
                     button -> QuickSort.sortFromButton(screen, false),
                     QuickDraggableButton.PositionKey.CONTAINER_SORT,
                     Component.translatable("quickcraft.button.sort_container")
@@ -88,15 +89,16 @@ public final class QuickContainerButtons {
             );
             add.accept(inventorySort);
         }
-        position(containerSort, sortVisible, right - 34, top + 4);
-        position(inventorySort, sortVisible, right - 34, bottom);
+        position(containerSort, sortVisible, right - 34, upper, bottom);
+        position(inventorySort, sortVisible, right - 34, bottom, upper);
 
         boolean crossVisible = sortVisible && QuickCraftConfigs.isCrossBoxSortEnabled();
         containerCrossSort = crossSort(
                 screen,
                 containerCrossSort,
                 right - 66,
-                top + 4,
+                upper,
+                bottom,
                 false,
                 QuickDraggableButton.PositionKey.CONTAINER_CROSS_BOX_SORT_COMPACT,
                 crossVisible,
@@ -107,6 +109,7 @@ public final class QuickContainerButtons {
                 inventoryCrossSort,
                 right - 66,
                 bottom,
+                upper,
                 true,
                 QuickDraggableButton.PositionKey.INVENTORY_CROSS_BOX_SORT_COMPACT,
                 crossVisible,
@@ -125,7 +128,7 @@ public final class QuickContainerButtons {
             );
             add.accept(inventoryLock);
         }
-        position(inventoryLock, inventoryLockVisible, right - 18, bottom);
+        position(inventoryLock, inventoryLockVisible, right - 18, bottom, upper);
 
         boolean containerLockVisible = QuickContainerLock.shouldShowLockButton(screen);
         if (containerLockVisible && client != null && (containerLock == null || !screen.children().contains(
@@ -133,7 +136,7 @@ public final class QuickContainerButtons {
         ))) {
             containerLock = new QuickContainerLockButton(
                     right - 18,
-                    top + 4,
+                    upper,
                     button -> QuickContainerLock.toggleCurrentScreenLock(client, screen),
                     () -> QuickContainerLock.isCurrentScreenLocked(screen),
                     QuickDraggableButton.PositionKey.CONTAINER_LOCK,
@@ -141,7 +144,7 @@ public final class QuickContainerButtons {
             );
             add.accept(containerLock);
         }
-        position(containerLock, containerLockVisible, right - 18, top + 4);
+        position(containerLock, containerLockVisible, right - 18, upper, bottom);
     }
 
     private static QuickCrossBoxSortButton crossSort(
@@ -149,6 +152,7 @@ public final class QuickContainerButtons {
             QuickCrossBoxSortButton button,
             int x,
             int y,
+            int otherY,
             boolean playerInventory,
             QuickDraggableButton.PositionKey key,
             boolean visible,
@@ -158,7 +162,7 @@ public final class QuickContainerButtons {
             button = new QuickCrossBoxSortButton(x, y, screen, playerInventory, key);
             add.accept(button);
         }
-        position(button, visible, x, y);
+        position(button, visible, x, y, otherY);
         if (button != null) {
             button.active = !QuickCrossBoxSort.isRunning();
         }
@@ -169,10 +173,36 @@ public final class QuickContainerButtons {
         return Component.translatable(actionKey).append("\n").append(Component.translatable(altActionKey));
     }
 
-    private static void position(QuickDraggableButton button, boolean visible, int x, int y) {
+    private static void position(QuickDraggableButton button, boolean visible, int x, int y, int otherY) {
         if (button != null) {
             QuickGuiAccess.setVisible(button, visible);
+            button.setOtherRowOffset(otherY - y);
             button.setDefaultPosition(x, y);
         }
+    }
+
+    static int resolveOffsetY(QuickCraftConfigs.ButtonOffset offset, int otherRowOffset) {
+        int direction = Integer.signum(otherRowOffset);
+        int distance = direction * offset.y();
+        if (distance <= 0) {
+            return offset.y();
+        }
+        // 用拖动时的间距判断更靠近哪排，换容器后只平移两排间距的差值。
+        int gap = offset.rowGap() > 0 ? offset.rowGap() : legacyRowGap(distance);
+        if (gap == 0 || distance <= gap / 2) {
+            return offset.y();
+        }
+        return otherRowOffset + direction * (distance - gap);
+    }
+
+    private static int legacyRowGap(int distance) {
+        // 旧配置没有来源高度。只识别距原版两排间距 4 像素以内的对调，保留其他自由布局。
+        // 潜影盒高度为 167，普通容器为 114 + 18 × 行数，两排间距为高度减 100。
+        if (distance >= 63 && distance <= 67) {
+            return 67;
+        }
+        int rows = Math.round((distance - 14) / 18.0f);
+        int gap = 14 + rows * 18;
+        return rows >= 1 && rows <= 6 && Math.abs(distance - gap) <= 4 ? gap : 0;
     }
 }
