@@ -198,7 +198,6 @@ public abstract class CraftActionButtonBackpackMixin extends HandledScreen<Playe
         }
         if (this.quickcraft$stashButton != null) {
             this.quickcraft$stashButton.visible = visible;
-            this.quickcraft$stashButton.active = QuickShulkerStash.isAvailable();
             this.quickcraft$stashButton.setDefaultPosition(this.x + this.backgroundWidth - 50, this.y + 69);
         }
     }

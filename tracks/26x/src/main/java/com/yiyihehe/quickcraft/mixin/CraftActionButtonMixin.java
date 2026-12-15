@@ -318,7 +318,6 @@ abstract class CraftActionButtonBackpackMixin extends AbstractContainerScreen<In
         }
         if (this.quickcraft$stashButton != null) {
             QuickGuiAccess.setVisible(this.quickcraft$stashButton, visible);
-            this.quickcraft$stashButton.active = QuickShulkerStash.isAvailable();
             this.quickcraft$stashButton.setDefaultPosition(this.leftPos + this.imageWidth - 50, this.topPos + 69);
         }
     }
