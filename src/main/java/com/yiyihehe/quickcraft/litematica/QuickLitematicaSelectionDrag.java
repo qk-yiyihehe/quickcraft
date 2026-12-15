@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.litematica;
 
+import com.yiyihehe.quickcraft.QuickSlidePath;
 import net.minecraft.client.gui.screen.Screen;
 
 public final class QuickLitematicaSelectionDrag {
@@ -9,8 +10,8 @@ public final class QuickLitematicaSelectionDrag {
     private final boolean selected;
     private final SelectionTarget target;
     private final Runnable refresh;
-    private int lastX;
-    private int lastY;
+    private final QuickSlidePath path;
+    private boolean changed;
 
     private QuickLitematicaSelectionDrag(
             Screen screen,
@@ -21,8 +22,7 @@ public final class QuickLitematicaSelectionDrag {
             Runnable refresh
     ) {
         this.screen = screen;
-        this.lastX = mouseX;
-        this.lastY = mouseY;
+        this.path = new QuickSlidePath(mouseX, mouseY);
         this.selected = selected;
         this.target = target;
         this.refresh = refresh;
@@ -54,24 +54,10 @@ public final class QuickLitematicaSelectionDrag {
             return;
         }
 
-        drag.selectAlongPath((int) mouseX, (int) mouseY);
-    }
-
-    private void selectAlongPath(int mouseX, int mouseY) {
-        int dx = mouseX - this.lastX;
-        int dy = mouseY - this.lastY;
-        // 快速滑动时，一次移动事件也可能越过多个槽位。
-        int steps = Math.ceilDiv(Math.max(Math.abs(dx), Math.abs(dy)), 4);
-        boolean changed = false;
-        for (int step = 1; step <= steps; step++) {
-            int x = this.lastX + dx * step / steps;
-            int y = this.lastY + dy * step / steps;
-            changed |= this.target.setSelected(x, y, this.selected);
-        }
-        this.lastX = mouseX;
-        this.lastY = mouseY;
-        if (changed) {
-            this.refresh.run();
+        drag.changed = false;
+        drag.path.move(mouseX, mouseY, (x, y) -> drag.changed |= drag.target.setSelected(x, y, drag.selected));
+        if (drag.changed) {
+            drag.refresh.run();
         }
     }
 

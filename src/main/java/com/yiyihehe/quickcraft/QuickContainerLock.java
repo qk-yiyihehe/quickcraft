@@ -104,8 +104,10 @@ public final class QuickContainerLock implements ClientModInitializer {
     private static final Set<Integer> LOCKED_PLAYER_SLOTS = new HashSet<>();
     private static final Map<String, Set<Integer>> LOCKED_CONTAINER_SLOTS = new HashMap<>();
     private static final Map<ScreenHandler, String> HANDLER_CONTAINER_KEYS = new WeakHashMap<>();
-    private static HandledScreen<?> slotLockDragScreen;
-    private static final Set<Slot> DRAGGED_LOCK_SLOTS = new HashSet<>();
+    private record LockDrag(HandledScreen<?> screen, QuickSlidePath path, Set<Slot> visited) {
+    }
+
+    private static LockDrag lockDrag;
     private static boolean lastUseDown;
     private static int pendingTicks;
     private static String pendingContainerKey;
@@ -674,30 +676,27 @@ public final class QuickContainerLock implements ClientModInitializer {
             return false;
         }
 
-        slotLockDragScreen = screen;
-        toggleHoveredSlotLock(screen, mouseX, mouseY, guiLeft, guiTop);
+        lockDrag = new LockDrag(screen, new QuickSlidePath(mouseX, mouseY), new HashSet<>());
+        toggleHoveredSlotLock(lockDrag, mouseX, mouseY, guiLeft, guiTop);
         return true;
     }
 
     public static void handleSlotLockDrag(MinecraftClient client, double mouseX, double mouseY) {
         if (validateSlotLockDrag(client)) {
-            toggleHoveredSlotLock(
-                    slotLockDragScreen,
-                    mouseX,
-                    mouseY,
-                    getGuiLeft(slotLockDragScreen),
-                    getGuiTop(slotLockDragScreen)
-            );
+            LockDrag drag = lockDrag;
+            int left = getGuiLeft(drag.screen());
+            int top = getGuiTop(drag.screen());
+            drag.path().move(mouseX, mouseY, (x, y) -> toggleHoveredSlotLock(drag, x, y, left, top));
         }
     }
 
     private static boolean validateSlotLockDrag(MinecraftClient client) {
-        if (slotLockDragScreen == null) {
+        if (lockDrag == null) {
             return false;
         }
-        if (client.currentScreen != slotLockDragScreen || !QuickCraftKeyBindings.isHotkeyDown(
+        if (client.currentScreen != lockDrag.screen() || !QuickCraftKeyBindings.isHotkeyDown(
                 QuickCraftConfigs.Hotkeys.SLOT_LOCK.getKeybind()
-        ) || !hasAnyLockableSlot(slotLockDragScreen)) {
+        ) || !hasAnyLockableSlot(lockDrag.screen())) {
             clearSlotLockDrag();
             return false;
         }
@@ -705,22 +704,15 @@ public final class QuickContainerLock implements ClientModInitializer {
     }
 
     private static void clearSlotLockDrag() {
-        slotLockDragScreen = null;
-        DRAGGED_LOCK_SLOTS.clear();
+        lockDrag = null;
     }
 
-    private static void toggleHoveredSlotLock(
-            HandledScreen<?> screen,
-            double mouseX,
-            double mouseY,
-            int guiLeft,
-            int guiTop
-    ) {
-        for (Slot slot : screen.getScreenHandler().slots) {
-            if (isLockableSlot(screen, slot) && isMouseOverSlot(slot, guiLeft, guiTop, mouseX, mouseY)) {
+    private static void toggleHoveredSlotLock(LockDrag drag, double x, double y, int left, int top) {
+        for (Slot slot : drag.screen().getScreenHandler().slots) {
+            if (isMouseOverSlot(slot, left, top, x, y) && isLockableSlot(drag.screen(), slot)) {
                 // 创造背包的包装槽位也按真实槽位去重，避免同次滑动反复切换。
-                if (DRAGGED_LOCK_SLOTS.add(unwrapCreativeSlot(slot))) {
-                    toggleSlotLock(screen, slot);
+                if (drag.visited().add(unwrapCreativeSlot(slot))) {
+                    toggleSlotLock(drag.screen(), slot);
                 }
                 return;
             }

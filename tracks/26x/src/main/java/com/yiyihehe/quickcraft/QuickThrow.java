@@ -2,7 +2,6 @@ package com.yiyihehe.quickcraft;
 
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.gui.QuickCraftConfigScreen;
-import com.yiyihehe.quickcraft.mixin.HandledScreenAccessor;
 import com.yiyihehe.quickcraft.mixin.CreativeSlotAccessor;
 import fi.dy.masa.malilib.event.InputEventHandler;
 import fi.dy.masa.malilib.hotkeys.IKeybind;
@@ -29,9 +28,14 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+
+import static com.yiyihehe.quickcraft.QuickSlotSlide.findHoveredSlot;
+import static com.yiyihehe.quickcraft.QuickSlotSlide.getMouseX;
+import static com.yiyihehe.quickcraft.QuickSlotSlide.getMouseY;
+import static com.yiyihehe.quickcraft.QuickSlotSlide.isSlideHotkeyDown;
+import static com.yiyihehe.quickcraft.QuickSlotSlide.isVisibleSlot;
 
 /**
  * 通用丢弃逻辑：
@@ -41,16 +45,9 @@ import java.util.Set;
  * - 短按只执行一次；进入系统键盘重复后才持续处理当前槽位
  */
 public final class QuickThrow implements ClientModInitializer, IKeyboardInputHandler {
-    private static final int SLOT_SIZE = 18;
-    private static final int SLIDE_SAMPLE_STEP = SLOT_SIZE / 2;
     private static final Set<Integer> pressedKeyboardKeys = new HashSet<>();
 
-    private static ThrowMode activeMode = ThrowMode.NONE;
-    private static AbstractContainerScreen<?> activeScreen;
-    private static Slot lastHoveredSlot;
-    private static boolean hasLastMousePosition;
-    private static int lastMouseX;
-    private static int lastMouseY;
+    private static QuickSlotSlide<ThrowMode> slide;
 
     @Override
     public void onInitializeClient() {
@@ -69,7 +66,7 @@ public final class QuickThrow implements ClientModInitializer, IKeyboardInputHan
         if (!eventKeyState) {
             pressedKeyboardKeys.remove(keyCode);
             if (getHeldThrowMode() == ThrowMode.NONE) {
-                resetHoldGesture();
+                slide = null;
             }
             return false;
         }
@@ -114,13 +111,8 @@ public final class QuickThrow implements ClientModInitializer, IKeyboardInputHan
             return false;
         }
 
-        if (repeatedEvent) {
-            ensureHoldGesture(mode, screen);
-            if (hoveredSlot == null) {
-                lastHoveredSlot = null;
-            } else {
-                processHoveredSlot(screen, hoveredSlot, mode, true);
-            }
+        if (repeatedEvent && hoveredSlot != null) {
+            processHoveredSlot(screen, hoveredSlot, mode);
         }
 
         // 首次按下由热键回调执行；QuickCraft 接管的槽位统一吞掉 PRESS/REPEAT，避免回退到原版 Q。
@@ -150,55 +142,39 @@ public final class QuickThrow implements ClientModInitializer, IKeyboardInputHan
     }
 
     private void onClientTick(Minecraft client) {
-        QuickContainerLock.runForAction(QuickSlotLockAction.QUICK_THROW, () -> onClientTickWithSlotPolicy(client));
-    }
-
-    private void onClientTickWithSlotPolicy(Minecraft client) {
         if (!client.getWindow().isFocused()) {
             pressedKeyboardKeys.clear();
-            resetHoldGesture();
-            return;
         }
+        QuickContainerLock.runForAction(QuickSlotLockAction.QUICK_THROW, () -> updateSlide(client));
+    }
 
+    static void handleSlide(Minecraft client) {
+        if (slide != null) {
+            QuickContainerLock.runForAction(QuickSlotLockAction.QUICK_THROW, () -> updateSlide(client));
+        }
+    }
+
+    private static void updateSlide(Minecraft client) {
         ThrowMode mode = getHeldThrowMode();
-        if (mode == ThrowMode.NONE) {
-            resetHoldGesture();
+        if (mode == ThrowMode.NONE || !client.getWindow().isFocused()
+                || !(getCurrentScreen(client) instanceof AbstractContainerScreen<?> screen)
+                || QuickContainerLock.hasSlotLockPanel(screen) || !canUseQuickThrow(client, screen)) {
+            slide = null;
             return;
         }
 
-        if (!(getCurrentScreen(client) instanceof AbstractContainerScreen<?> screen) || !canUseQuickThrow(
-                client,
-                screen
-        )) {
-            resetHoldGesture();
+        if (slide == null || !slide.matches(screen, mode)) {
+            startSlide(client, screen, mode);
             return;
         }
-
-        int mouseX = getMouseX(client);
-        int mouseY = getMouseY(client);
-        ensureHoldGesture(mode, screen);
-
-        for (Slot slot : findHoveredSlotsAlongPath(screen, mouseX, mouseY)) {
-            processHoveredSlot(screen, slot, mode, false);
-        }
-
-        Slot hoveredSlot = findHoveredSlot(screen, mouseX, mouseY);
-        if (hoveredSlot == null) {
-            lastHoveredSlot = null;
-        } else {
-            processHoveredSlot(screen, hoveredSlot, mode, false);
-        }
-
-        hasLastMousePosition = true;
-        lastMouseX = mouseX;
-        lastMouseY = mouseY;
+        slide.move(getMouseX(client), getMouseY(client), slot -> processHoveredSlot(screen, slot, mode));
     }
 
     private static ThrowMode getHeldThrowMode() {
-        if (QuickCraftKeyBindings.isHotkeyDown(QuickCraftConfigs.Hotkeys.DROP_MATCHING.getKeybind())) {
+        if (isSlideHotkeyDown(QuickCraftConfigs.Hotkeys.DROP_MATCHING.getKeybind())) {
             return ThrowMode.MATCHING;
         }
-        if (QuickCraftKeyBindings.isHotkeyDown(QuickCraftConfigs.Hotkeys.DROP_WHOLE_STACK.getKeybind())) {
+        if (isSlideHotkeyDown(QuickCraftConfigs.Hotkeys.DROP_WHOLE_STACK.getKeybind())) {
             return ThrowMode.WHOLE_STACK;
         }
         return ThrowMode.NONE;
@@ -217,21 +193,7 @@ public final class QuickThrow implements ClientModInitializer, IKeyboardInputHan
             return false;
         }
 
-        int mouseX = getMouseX(client);
-        int mouseY = getMouseY(client);
-        ensureHoldGesture(mode, screen);
-
-        Slot hoveredSlot = findHoveredSlot(screen, mouseX, mouseY);
-        if (hoveredSlot == null) {
-            lastHoveredSlot = null;
-            return false;
-        }
-
-        boolean handled = processHoveredSlot(screen, hoveredSlot, mode, false);
-        hasLastMousePosition = true;
-        lastMouseX = mouseX;
-        lastMouseY = mouseY;
-        return handled;
+        return startSlide(client, screen, mode);
     }
 
     private static Screen getCurrentScreen(Minecraft client) {
@@ -244,35 +206,17 @@ public final class QuickThrow implements ClientModInitializer, IKeyboardInputHan
                 && client.gameMode != null;
     }
 
-    private static void ensureHoldGesture(ThrowMode mode, AbstractContainerScreen<?> screen) {
-        if (activeMode == mode && activeScreen == screen) {
-            return;
-        }
-
-        activeMode = mode;
-        activeScreen = screen;
-        lastHoveredSlot = null;
-        hasLastMousePosition = false;
-    }
-
-    private static void resetHoldGesture() {
-        activeMode = ThrowMode.NONE;
-        activeScreen = null;
-        lastHoveredSlot = null;
-        hasLastMousePosition = false;
+    private static boolean startSlide(Minecraft client, AbstractContainerScreen<?> screen, ThrowMode mode) {
+        slide = new QuickSlotSlide<>(screen, mode, getMouseX(client), getMouseY(client));
+        Slot slot = slide.currentSlot();
+        return slot != null && processHoveredSlot(screen, slot, mode);
     }
 
     private static boolean processHoveredSlot(
             AbstractContainerScreen<?> screen,
             Slot hoveredSlot,
-            ThrowMode mode,
-            boolean allowRepeatedSlot
+            ThrowMode mode
     ) {
-        if (!allowRepeatedSlot && hoveredSlot == lastHoveredSlot) {
-            return false;
-        }
-        lastHoveredSlot = hoveredSlot;
-
         ThrowTarget target = getQuickThrowTarget(screen, hoveredSlot);
         if (target == null) {
             return false;
@@ -358,46 +302,6 @@ public final class QuickThrow implements ClientModInitializer, IKeyboardInputHan
         );
     }
 
-    private static List<Slot> findHoveredSlotsAlongPath(AbstractContainerScreen<?> screen, int mouseX, int mouseY) {
-        if (!hasLastMousePosition) {
-            Slot slot = findHoveredSlot(screen, mouseX, mouseY);
-            return slot == null ? List.of() : List.of(slot);
-        }
-
-        int deltaX = mouseX - lastMouseX;
-        int deltaY = mouseY - lastMouseY;
-        int steps = Math.max(1, Math.max(Math.abs(deltaX), Math.abs(deltaY)) / SLIDE_SAMPLE_STEP);
-        Set<Slot> slots = new LinkedHashSet<>();
-
-        for (int i = 0; i <= steps; i++) {
-            int sampleX = lastMouseX + Math.round(deltaX * i / (float) steps);
-            int sampleY = lastMouseY + Math.round(deltaY * i / (float) steps);
-            Slot slot = findHoveredSlot(screen, sampleX, sampleY);
-            if (slot != null) {
-                slots.add(slot);
-            }
-        }
-
-        return new ArrayList<>(slots);
-    }
-
-    private static Slot findHoveredSlot(AbstractContainerScreen<?> screen, int mouseX, int mouseY) {
-        HandledScreenAccessor accessor = (HandledScreenAccessor) screen;
-        int guiLeft = accessor.quickcraft$getGuiLeft();
-        int guiTop = accessor.quickcraft$getGuiTop();
-
-        for (Slot slot : screen.getMenu().slots) {
-            if (!isVisibleSlot(slot)) {
-                continue;
-            }
-            if (isMouseOverSlot(slot, guiLeft, guiTop, mouseX, mouseY)) {
-                return slot;
-            }
-        }
-
-        return null;
-    }
-
     private static ThrowTarget getQuickThrowTarget(AbstractContainerScreen<?> screen, Slot slot) {
         Minecraft client = Minecraft.getInstance();
         if (client.player == null) {
@@ -472,24 +376,6 @@ public final class QuickThrow implements ClientModInitializer, IKeyboardInputHan
     private static boolean isTextInputFocused(AbstractContainerScreen<?> screen) {
         GuiEventListener focused = screen.getFocused();
         return focused instanceof EditBox;
-    }
-
-    private static boolean isVisibleSlot(Slot slot) {
-        return slot.isActive() && slot.x >= 0 && slot.y >= 0;
-    }
-
-    private static boolean isMouseOverSlot(Slot slot, int guiLeft, int guiTop, int mouseX, int mouseY) {
-        int slotLeft = guiLeft + slot.x;
-        int slotTop = guiTop + slot.y;
-        return mouseX >= slotLeft && mouseX < slotLeft + SLOT_SIZE && mouseY >= slotTop && mouseY < slotTop + SLOT_SIZE;
-    }
-
-    private static int getMouseX(Minecraft client) {
-        return (int) (client.mouseHandler.getScaledXPos(client.getWindow()));
-    }
-
-    private static int getMouseY(Minecraft client) {
-        return (int) (client.mouseHandler.getScaledYPos(client.getWindow()));
     }
 
     private enum ThrowMode {

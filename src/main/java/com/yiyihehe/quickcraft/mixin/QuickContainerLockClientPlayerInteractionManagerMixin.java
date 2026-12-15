@@ -6,6 +6,7 @@ import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
 import com.yiyihehe.quickcraft.QuickContainerLock;
 import com.yiyihehe.quickcraft.QuickTransfer;
+import com.yiyihehe.quickcraft.QuickWorkbenchTransfer;
 import com.yiyihehe.quickcraft.sort.QuickCrossBoxSortSessions;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
 import net.minecraft.entity.player.PlayerEntity;
@@ -28,6 +29,7 @@ public class QuickContainerLockClientPlayerInteractionManagerMixin {
     @Inject(method = { "clickRecipe", "clickButton" }, at = @At("HEAD"))
     private void quickcraft$cancelResultTransferOnRecipeSelection(CallbackInfo ci) {
         QuickTransfer.cancelResultTransfer();
+        QuickWorkbenchTransfer.cancel();
     }
 
     @WrapOperation(
@@ -58,6 +60,7 @@ public class QuickContainerLockClientPlayerInteractionManagerMixin {
             @Share("manualSlotClick") LocalBooleanRef manualSlotClick
     ) {
         QuickTransfer.cancelResultTransfer();
+        QuickWorkbenchTransfer.cancel();
         if (QuickCrossBoxSortSessions.INSTANCE.blocksInventoryClicks()) {
             ci.cancel();
             return;

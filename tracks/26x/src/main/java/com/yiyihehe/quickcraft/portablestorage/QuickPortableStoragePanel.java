@@ -4,6 +4,7 @@ import com.yiyihehe.quickcraft.QuickGuiAccess;
 import com.ibm.icu.text.Transliterator;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.yiyihehe.quickcraft.QuickCraftKeyBindings;
+import com.yiyihehe.quickcraft.QuickSlidePath;
 import com.yiyihehe.quickcraft.QuickSlotTransfer;
 import com.yiyihehe.quickcraft.QuickSort;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
@@ -181,8 +182,7 @@ public final class QuickPortableStoragePanel {
     private boolean taking;
     private boolean draggingScroll;
     private int scrollGrabOffset = -1;
-    private boolean storingFromSlots;
-    private double lastStoreX, lastStoreY;
+    private QuickSlidePath slide;
     private boolean dirty = true;
     private boolean enderRequested;
 
@@ -318,7 +318,7 @@ public final class QuickPortableStoragePanel {
         taking = false;
         draggingScroll = false;
         scrollGrabOffset = -1;
-        storingFromSlots = false;
+        slide = null;
         visitedItems.clear();
         visitedSlots.clear();
     }
@@ -671,6 +671,7 @@ public final class QuickPortableStoragePanel {
             }
             if (hit(x, y, gridLeft(), gridTop(), columns * CELL, rows * CELL)) {
                 taking = true;
+                slide = new QuickSlidePath(x, y);
                 if (leftClick && QuickCraftKeyBindings.isAltDown()) {
                     takeAt(x, y, Mode.TAKE_ALL);
                 } else {
@@ -684,9 +685,7 @@ public final class QuickPortableStoragePanel {
         if (slot != null) {
             gesture = button;
             taking = false;
-            storingFromSlots = true;
-            lastStoreX = x;
-            lastStoreY = y;
+            slide = new QuickSlidePath(x, y);
             storeFromSlot(slot);
             return true;
         }
@@ -765,19 +764,26 @@ public final class QuickPortableStoragePanel {
         }
         if (panel.draggingScroll && button == InputConstants.MOUSE_BUTTON_LEFT) {
             panel.updateScrollFromMouse(y);
-        } else if (panel.taking && button == InputConstants.MOUSE_BUTTON_LEFT && !QuickCraftKeyBindings.isAltDown()
-                && screen.getMenu().getCarried().isEmpty()) {
-            panel.takeAt(x, y, QuickCraftKeyBindings.isShiftDown() ? Mode.STACK : Mode.ONE);
-        } else if (panel.storingFromSlots) {
-            if (QuickPortableStorageUiAccess.spaceDown()
-                    && QuickCraftKeyBindings.isLeftMouseButtonDown(Minecraft.getInstance())) {
-                panel.storeAlong(x, y);
-            } else {
-                panel.lastStoreX = x;
-                panel.lastStoreY = y;
-            }
+        } else if (button == InputConstants.MOUSE_BUTTON_LEFT) {
+            handleSlide(screen, x, y);
         }
         return true;
+    }
+
+    public static void handleSlide(AbstractContainerScreen<?> screen, double x, double y) {
+        var panel = panel(screen);
+        if (panel == null || panel.slide == null || panel.gesture != InputConstants.MOUSE_BUTTON_LEFT
+                || !panel.visible() || !QuickCraftKeyBindings.isLeftMouseButtonDown(Minecraft.getInstance())) {
+            return;
+        }
+        if (panel.taking && !QuickCraftKeyBindings.isAltDown() && screen.getMenu().getCarried().isEmpty()) {
+            Mode mode = QuickCraftKeyBindings.isShiftDown() ? Mode.STACK : Mode.ONE;
+            panel.slide.move(x, y, (px, py) -> panel.takeAt(px, py, mode));
+        } else if (!panel.taking && QuickPortableStorageUiAccess.spaceDown()) {
+            panel.slide.move(x, y, (px, py) -> panel.storeFromSlot(panel.storageSlotAt(px, py)));
+        } else {
+            panel.slide = new QuickSlidePath(x, y);
+        }
     }
 
     public static boolean release(AbstractContainerScreen<?> screen, double x, double y, int button) {
@@ -862,8 +868,8 @@ public final class QuickPortableStoragePanel {
 
     private void takeAt(double x, double y, Mode mode) {
         var key = itemAt(x, y);
-        if (key != null && visitedItems.add(key)) {
-            request(screen, source, mode, key.template(), -1);
+        if (key != null && !visitedItems.contains(key) && request(screen, source, mode, key.template(), -1)) {
+            visitedItems.add(key);
         }
     }
 
@@ -875,18 +881,6 @@ public final class QuickPortableStoragePanel {
         }
         int at = (scroll + (int) (y - gy) / CELL) * columns + (int) (x - gx) / CELL;
         return at < order.size() && amounts.containsKey(order.get(at)) ? order.get(at) : null;
-    }
-
-    private void storeAlong(double x, double y) {
-        double dx = x - lastStoreX;
-        double dy = y - lastStoreY;
-        int steps = Math.max(1, (int) Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / (CELL / 2.0)));
-        for (int step = 1; step <= steps; step++) {
-            double fraction = (double) step / steps;
-            storeFromSlot(storageSlotAt(lastStoreX + fraction * dx, lastStoreY + fraction * dy));
-        }
-        lastStoreX = x;
-        lastStoreY = y;
     }
 
     private void storeFromSlot(Slot slot) {

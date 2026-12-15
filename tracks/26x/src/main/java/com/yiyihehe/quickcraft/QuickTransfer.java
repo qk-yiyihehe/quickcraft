@@ -4,9 +4,7 @@ import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.crafting.QuickCraftMouseCraftLayout;
 import com.yiyihehe.quickcraft.crafting.QuickCraftRecipeLockAccess;
 import com.yiyihehe.quickcraft.mixin.CreativeSlotAccessor;
-import com.yiyihehe.quickcraft.mixin.HandledScreenAccessor;
 import fi.dy.masa.malilib.hotkeys.IKeybind;
-import fi.dy.masa.malilib.hotkeys.KeybindMulti;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
@@ -41,13 +39,17 @@ import net.minecraft.world.inventory.StonecutterMenu;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
 import java.util.function.Predicate;
+
+import static com.yiyihehe.quickcraft.QuickSlotSlide.findHoveredSlot;
+import static com.yiyihehe.quickcraft.QuickSlotSlide.getMouseX;
+import static com.yiyihehe.quickcraft.QuickSlotSlide.getMouseY;
+import static com.yiyihehe.quickcraft.QuickSlotSlide.isSlideHotkeyDown;
+import static com.yiyihehe.quickcraft.QuickSlotSlide.isVisibleSlot;
 
 /**
  * 可配置组合键同类转移：
@@ -58,16 +60,9 @@ import java.util.function.Predicate;
  * - 按住保留一个快捷键单击或滑过格子时，对当前格子执行一次“源侧保留 1 个”的转移
  */
 public final class QuickTransfer implements ClientModInitializer {
-    private static final int SLOT_SIZE = 18;
-    private static final int SLIDE_SAMPLE_STEP = SLOT_SIZE / 2;
     private static final long RESULT_SYNC_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(2);
 
-    private static AbstractContainerScreen<?> activeScreen;
-    private static TransferMode activeMode = TransferMode.NONE;
-    private static SlotKey lastHoveredSlotKey;
-    private static boolean hasLastMousePosition;
-    private static double lastMouseX;
-    private static double lastMouseY;
+    private static QuickSlotSlide<TransferMode> slide;
     private static java.lang.ref.WeakReference<AbstractContainerScreen<?>> scrollScreen = new java.lang.ref.WeakReference<>(null);
     private static SlotKey scrollSlotKey;
     private static ItemStack scrollTemplate = ItemStack.EMPTY;
@@ -87,25 +82,11 @@ public final class QuickTransfer implements ClientModInitializer {
         if (!(getCurrentScreen(client) instanceof AbstractContainerScreen<?> screen) || !canUseQuickTransfer(
                 client,
                 screen
-        ) || !isTransferHotkeyDown(keybind)) {
+        ) || !isSlideHotkeyDown(keybind)) {
             return false;
         }
 
-        double mouseX = getMouseX(client);
-        double mouseY = getMouseY(client);
-        ensureHoldGesture(screen, TransferMode.MATCHING);
-
-        Slot hoveredSlot = findHoveredSlot(screen, mouseX, mouseY);
-        if (hoveredSlot == null) {
-            return false;
-        }
-
-        boolean handled = processHoveredSlot(screen, hoveredSlot, TransferMode.MATCHING);
-        lastHoveredSlotKey = createSlotKey(screen, hoveredSlot);
-        hasLastMousePosition = true;
-        lastMouseX = mouseX;
-        lastMouseY = mouseY;
-        return handled;
+        return startSlide(client, screen, TransferMode.MATCHING);
     }
 
     public static boolean handleSlotQuickTransferHotkey(IKeybind keybind) {
@@ -113,7 +94,7 @@ public final class QuickTransfer implements ClientModInitializer {
     }
 
     private static boolean handleSlotQuickTransferHotkeyWithSlotPolicy(IKeybind keybind) {
-        if (!isTransferHotkeyDown(keybind)) {
+        if (!isSlideHotkeyDown(keybind)) {
             return false;
         }
         cancelResultTransfer();
@@ -126,21 +107,7 @@ public final class QuickTransfer implements ClientModInitializer {
             return false;
         }
 
-        double mouseX = getMouseX(client);
-        double mouseY = getMouseY(client);
-        ensureHoldGesture(screen, TransferMode.SLOT);
-
-        Slot hoveredSlot = findHoveredSlot(screen, mouseX, mouseY);
-        if (hoveredSlot == null) {
-            return false;
-        }
-
-        boolean handled = processHoveredSlot(screen, hoveredSlot, TransferMode.SLOT);
-        lastHoveredSlotKey = createSlotKey(screen, hoveredSlot);
-        hasLastMousePosition = true;
-        lastMouseX = mouseX;
-        lastMouseY = mouseY;
-        return handled;
+        return startSlide(client, screen, TransferMode.SLOT);
     }
 
     public static boolean handleQuickTransferRetainOneHotkey(IKeybind keybind) {
@@ -152,25 +119,11 @@ public final class QuickTransfer implements ClientModInitializer {
         if (!(getCurrentScreen(client) instanceof AbstractContainerScreen<?> screen) || !canUseQuickTransfer(
                 client,
                 screen
-        ) || !isTransferHotkeyDown(keybind)) {
+        ) || !isSlideHotkeyDown(keybind)) {
             return false;
         }
 
-        double mouseX = getMouseX(client);
-        double mouseY = getMouseY(client);
-        ensureHoldGesture(screen, TransferMode.MATCHING_RETAIN_ONE);
-
-        Slot hoveredSlot = findHoveredSlot(screen, mouseX, mouseY);
-        if (hoveredSlot == null) {
-            return false;
-        }
-
-        boolean handled = processHoveredSlot(screen, hoveredSlot, TransferMode.MATCHING_RETAIN_ONE);
-        lastHoveredSlotKey = createSlotKey(screen, hoveredSlot);
-        hasLastMousePosition = true;
-        lastMouseX = mouseX;
-        lastMouseY = mouseY;
-        return handled;
+        return startSlide(client, screen, TransferMode.MATCHING_RETAIN_ONE);
     }
 
     /** 第三方输入入口只查询事件归属，不发点击或修改滚轮记忆。 */
@@ -279,47 +232,38 @@ public final class QuickTransfer implements ClientModInitializer {
 
     private void onClientTickWithSlotPolicy(Minecraft client) {
         continueResultTransfer(client);
+        QuickWorkbenchTransfer.tick(client);
         refreshScrollMemory(client);
+        updateSlide(client);
+    }
+
+    static void handleSlide(Minecraft client) {
+        if (slide != null) {
+            QuickContainerLock.runForAction(QuickSlotLockAction.TRANSFER, () -> updateSlide(client));
+        }
+    }
+
+    private static void updateSlide(Minecraft client) {
         TransferMode mode = getHeldTransferMode();
-        if (mode == TransferMode.NONE) {
-            resetHoldGesture();
+        if (mode == TransferMode.NONE || !client.getWindow().isFocused()
+                || !(getCurrentScreen(client) instanceof AbstractContainerScreen<?> screen)
+                || QuickContainerLock.hasSlotLockPanel(screen) || !canUseQuickTransfer(client, screen)) {
+            slide = null;
             return;
         }
 
-        if (!(getCurrentScreen(client) instanceof AbstractContainerScreen<?> screen) || !canUseQuickTransfer(
-                client,
-                screen
-        )) {
-            resetHoldGesture();
+        if (slide == null || !slide.matches(screen, mode)) {
+            startSlide(client, screen, mode);
             return;
         }
-
-        double mouseX = getMouseX(client);
-        double mouseY = getMouseY(client);
-        ensureHoldGesture(screen, mode);
-
-        SlotKey previousHoveredSlotKey = lastHoveredSlotKey;
-        List<Slot> hoveredSlots = findHoveredSlotsAlongPath(screen, mouseX, mouseY);
-        for (Slot slot : hoveredSlots) {
-            SlotKey key = createSlotKey(screen, slot);
-            if (key.equals(previousHoveredSlotKey)) {
-                continue;
-            }
-            processHoveredSlot(screen, slot, mode);
-        }
-
-        Slot currentHoveredSlot = findHoveredSlot(screen, mouseX, mouseY);
-        lastHoveredSlotKey = currentHoveredSlot == null ? null : createSlotKey(screen, currentHoveredSlot);
-        hasLastMousePosition = true;
-        lastMouseX = mouseX;
-        lastMouseY = mouseY;
+        slide.move(getMouseX(client), getMouseY(client), slot -> processHoveredSlot(screen, slot, mode));
     }
 
     private static Screen getCurrentScreen(Minecraft client) {
         return QuickClientScreenAccess.currentScreen(client);
     }
 
-    private static boolean canUseQuickTransfer(Minecraft client, AbstractContainerScreen<?> screen) {
+    static boolean canUseQuickTransfer(Minecraft client, AbstractContainerScreen<?> screen) {
         return QuickCraftConfigs.isQuickTransferEnabled() && client.player != null && client.gameMode != null
                 && !QuickCrossBoxSort.blocksInventoryInput(screen)
                 && !isTextInputFocused(screen) && screen.getMenu().getCarried().isEmpty();
@@ -433,39 +377,22 @@ public final class QuickTransfer implements ClientModInitializer {
     }
 
     private static TransferMode getHeldTransferMode() {
-        if (isTransferHotkeyDown(QuickCraftConfigs.Hotkeys.QUICK_TRANSFER_RETAIN_ONE.getKeybind())) {
+        if (isSlideHotkeyDown(QuickCraftConfigs.Hotkeys.QUICK_TRANSFER_RETAIN_ONE.getKeybind())) {
             return TransferMode.MATCHING_RETAIN_ONE;
         }
-        if (isTransferHotkeyDown(QuickCraftConfigs.Hotkeys.SLOT_QUICK_TRANSFER.getKeybind())) {
+        if (isSlideHotkeyDown(QuickCraftConfigs.Hotkeys.SLOT_QUICK_TRANSFER.getKeybind())) {
             return TransferMode.SLOT;
         }
-        if (isTransferHotkeyDown(QuickCraftConfigs.Hotkeys.QUICK_TRANSFER.getKeybind())) {
+        if (isSlideHotkeyDown(QuickCraftConfigs.Hotkeys.QUICK_TRANSFER.getKeybind())) {
             return TransferMode.MATCHING;
         }
         return TransferMode.NONE;
     }
 
-    private static boolean isTransferHotkeyDown(IKeybind keybind) {
-        // 热键缓存可能在鼠标松开后仍为按下。转移前核对配置中的实际按键。
-        return QuickCraftKeyBindings.isHotkeyDown(keybind) && keybind.getKeys().stream().allMatch(KeybindMulti::isKeyDown);
-    }
-
-    private static void ensureHoldGesture(AbstractContainerScreen<?> screen, TransferMode mode) {
-        if (activeScreen == screen && activeMode == mode) {
-            return;
-        }
-
-        activeScreen = screen;
-        activeMode = mode;
-        lastHoveredSlotKey = null;
-        hasLastMousePosition = false;
-    }
-
-    private static void resetHoldGesture() {
-        activeScreen = null;
-        activeMode = TransferMode.NONE;
-        lastHoveredSlotKey = null;
-        hasLastMousePosition = false;
+    private static boolean startSlide(Minecraft client, AbstractContainerScreen<?> screen, TransferMode mode) {
+        slide = new QuickSlotSlide<>(screen, mode, getMouseX(client), getMouseY(client));
+        Slot slot = slide.currentSlot();
+        return slot != null && processHoveredSlot(screen, slot, mode);
     }
 
     private static boolean processHoveredSlot(AbstractContainerScreen<?> screen, Slot hoveredSlot, TransferMode mode) {
@@ -489,21 +416,20 @@ public final class QuickTransfer implements ClientModInitializer {
 
         boolean sourceFromPlayerStorage = isPlayerStorageSlot(hoveredSlot);
 
-        boolean handled;
         if (mode == TransferMode.SLOT) {
-            handled = quickMoveHoveredSlot(screen, hoveredSlot, sourceFromPlayerStorage);
-        } else if (mode == TransferMode.MATCHING_RETAIN_ONE) {
-            handled = moveHoveredSlotRetainingOne(screen, hoveredSlot, sourceFromPlayerStorage);
-        } else if (sourceFromPlayerStorage && !canMoveFromPlayerStorage(handler)) {
-            // 玩家物品栏界面没有外部容器时，同类滑动按主背包/快捷栏两边互转处理。
-            handled = moveAllMatchingPlayerStorageStacksByQuickMove(screen, hoveredSlot);
-        } else if (sourceFromPlayerStorage) {
-            handled = moveAllMatchingStacksByQuickMove(screen, hoveredSlot, true);
-        } else {
-            handled = moveAllMatchingStacksToPlayerMainInventory(screen, hoveredSlot);
+            return sourceFromPlayerStorage
+                    ? QuickWorkbenchTransfer.move(client, screen, hoveredSlot)
+                    : quickMoveHoveredSlot(screen, hoveredSlot, false);
         }
-
-        return handled;
+        if (mode == TransferMode.MATCHING_RETAIN_ONE) {
+            return moveHoveredSlotRetainingOne(screen, hoveredSlot, sourceFromPlayerStorage);
+        }
+        if (sourceFromPlayerStorage && !canMoveFromPlayerStorage(handler)) {
+            // 玩家物品栏界面没有外部容器时，同类滑动按主背包/快捷栏两边互转处理。
+            return moveAllMatchingPlayerStorageStacksByQuickMove(screen, hoveredSlot);
+        }
+        return sourceFromPlayerStorage ? moveAllMatchingStacksByQuickMove(screen, hoveredSlot, true)
+                : moveAllMatchingStacksToPlayerMainInventory(screen, hoveredSlot);
     }
 
     private static boolean processCreativeHoveredSlot(
@@ -629,7 +555,7 @@ public final class QuickTransfer implements ClientModInitializer {
         return new SlotKey(screen.getMenu(), slot.index);
     }
 
-    private static boolean quickMoveHoveredSlot(
+    static boolean quickMoveHoveredSlot(
             AbstractContainerScreen<?> screen,
             Slot hoveredSlot,
             boolean sourceFromPlayerStorage
@@ -1168,33 +1094,6 @@ public final class QuickTransfer implements ClientModInitializer {
         return true;
     }
 
-    private static List<Slot> findHoveredSlotsAlongPath(
-            AbstractContainerScreen<?> screen,
-            double mouseX,
-            double mouseY
-    ) {
-        if (!hasLastMousePosition) {
-            Slot slot = findHoveredSlot(screen, mouseX, mouseY);
-            return slot == null ? List.of() : List.of(slot);
-        }
-
-        double deltaX = mouseX - lastMouseX;
-        double deltaY = mouseY - lastMouseY;
-        int steps = Math.max(1, (int) (Math.max(Math.abs(deltaX), Math.abs(deltaY)) / SLIDE_SAMPLE_STEP));
-        Set<Slot> slots = new LinkedHashSet<>();
-
-        for (int i = 0; i <= steps; i++) {
-            double sampleX = lastMouseX + deltaX * i / steps;
-            double sampleY = lastMouseY + deltaY * i / steps;
-            Slot slot = findHoveredSlot(screen, sampleX, sampleY);
-            if (slot != null) {
-                slots.add(slot);
-            }
-        }
-
-        return new ArrayList<>(slots);
-    }
-
     private static boolean moveOneSourceStackToTargetSlots(
             AbstractContainerScreen<?> screen,
             int sourceSlotId,
@@ -1513,44 +1412,9 @@ public final class QuickTransfer implements ClientModInitializer {
         return !(handler instanceof InventoryMenu) && !(handler instanceof CraftingMenu);
     }
 
-    private static Slot findHoveredSlot(AbstractContainerScreen<?> screen, double mouseX, double mouseY) {
-        HandledScreenAccessor accessor = (HandledScreenAccessor) screen;
-        int guiLeft = accessor.quickcraft$getGuiLeft();
-        int guiTop = accessor.quickcraft$getGuiTop();
-
-        for (Slot slot : screen.getMenu().slots) {
-            if (!isVisibleSlot(slot)) {
-                continue;
-            }
-            if (isMouseOverSlot(slot, guiLeft, guiTop, mouseX, mouseY)) {
-                return slot;
-            }
-        }
-
-        return null;
-    }
-
     private static boolean isTextInputFocused(AbstractContainerScreen<?> screen) {
         GuiEventListener focused = screen.getFocused();
         return focused instanceof EditBox;
-    }
-
-    private static boolean isVisibleSlot(Slot slot) {
-        return slot.isActive() && slot.x >= 0 && slot.y >= 0;
-    }
-
-    private static boolean isMouseOverSlot(Slot slot, int guiLeft, int guiTop, double mouseX, double mouseY) {
-        int slotLeft = guiLeft + slot.x;
-        int slotTop = guiTop + slot.y;
-        return mouseX >= slotLeft && mouseX < slotLeft + SLOT_SIZE && mouseY >= slotTop && mouseY < slotTop + SLOT_SIZE;
-    }
-
-    private static double getMouseX(Minecraft client) {
-        return client.mouseHandler.getScaledXPos(client.getWindow());
-    }
-
-    private static double getMouseY(Minecraft client) {
-        return client.mouseHandler.getScaledYPos(client.getWindow());
     }
 
     private enum TransferMode {

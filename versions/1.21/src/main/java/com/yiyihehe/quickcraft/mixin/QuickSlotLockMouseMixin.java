@@ -1,6 +1,7 @@
 package com.yiyihehe.quickcraft.mixin;
 
 import com.yiyihehe.quickcraft.QuickContainerLock;
+import com.yiyihehe.quickcraft.QuickSlotSlide;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.Mouse;
 import org.lwjgl.glfw.GLFW;
@@ -11,6 +12,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Mouse.class)
 public abstract class QuickSlotLockMouseMixin {
+    // malilib 的移动回调可能早于原版写入新坐标，必须在写入后读取这一段轨迹。
+    @Inject(method = "onCursorPos", at = @At("RETURN"))
+    private void quickcraft$slideSlots(CallbackInfo ci) {
+        QuickSlotSlide.onMouseMove();
+    }
+
     // REI 可以在 Screen 的鼠标回调前处理事件，因此弹层必须在原始鼠标入口截获。
     @Inject(method = "onMouseButton", at = @At("HEAD"), cancellable = true)
     private void quickcraft$handleSlotLockButton(long window, int button, int action, int modifiers, CallbackInfo ci) {
