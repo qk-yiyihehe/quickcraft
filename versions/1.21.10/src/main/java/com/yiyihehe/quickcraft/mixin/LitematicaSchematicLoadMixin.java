@@ -1,6 +1,7 @@
 package com.yiyihehe.quickcraft.mixin;
 
 import com.yiyihehe.quickcraft.litematica.QuickLitematicaContainerMaterials;
+import com.yiyihehe.quickcraft.litematica.QuickLitematicaMaterialButtons;
 import com.yiyihehe.quickcraft.malilib.QuickCraftMovableButton;
 import fi.dy.masa.litematica.gui.GuiSchematicBrowserBase;
 import fi.dy.masa.litematica.gui.GuiSchematicLoad;
@@ -42,11 +43,11 @@ public abstract class LitematicaSchematicLoadMixin extends GuiSchematicBrowserBa
 
     @Unique
     private void quickcraft$addContainerMaterialButton() {
-        if (!QuickLitematicaContainerMaterials.shouldShowButton()) {
+        GuiSchematicLoad gui = (GuiSchematicLoad) (Object) this;
+        if (!QuickLitematicaMaterialButtons.shouldShowContainerLoadButton(gui)) {
             return;
         }
 
-        GuiSchematicLoad gui = (GuiSchematicLoad) (Object) this;
         String label = StringUtils.translate(QuickLitematicaContainerMaterials.BUTTON_KEY);
         int buttonWidth = gui.getStringWidth(label) + 10;
         QuickLitematicaContainerMaterials.ButtonPlacement placement = QuickLitematicaContainerMaterials

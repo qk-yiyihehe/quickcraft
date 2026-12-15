@@ -8,6 +8,7 @@ import com.yiyihehe.quickcraft.mixin.LitematicaMaterialButtonAccessor;
 import com.yiyihehe.quickcraft.mixin.MalilibSearchBarAccessor;
 import fi.dy.masa.litematica.gui.GuiMaterialList;
 import fi.dy.masa.litematica.gui.GuiMainMenu.ButtonListenerChangeMenu;
+import fi.dy.masa.litematica.gui.GuiSchematicLoad;
 import fi.dy.masa.malilib.gui.widgets.WidgetLabel;
 import fi.dy.masa.malilib.gui.GuiBase;
 import fi.dy.masa.malilib.gui.button.ButtonBase;
@@ -24,6 +25,19 @@ public final class QuickLitematicaMaterialButtons {
     }
 
     private QuickLitematicaMaterialButtons() {}
+
+    public static boolean shouldShowContainerLoadButton(GuiSchematicLoad gui) {
+        if (!QuickLitematicaContainerMaterials.shouldShowButton()) {
+            return false;
+        }
+
+        // 旧版常驻“加载原理图”，新版只在选中可加载的文件时显示。文本清单也有“材料列表”，不能用它判断。
+        String loadLabel = translate("litematica.gui.button.load_schematic_to_memory");
+        var buttons = QuickMalilibGuiAccess.buttons(gui);
+        return buttons.stream().anyMatch(
+                button -> loadLabel.equals(((LitematicaMaterialButtonAccessor) button).quickcraft$getLabel())
+        );
+    }
 
     public static void add(GuiMaterialList gui) {
         var list = gui.getMaterialList();

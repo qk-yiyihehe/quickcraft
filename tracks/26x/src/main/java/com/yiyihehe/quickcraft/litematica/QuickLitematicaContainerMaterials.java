@@ -130,7 +130,7 @@ public final class QuickLitematicaContainerMaterials {
     public static @Nullable QuickCraftMovableButton addLoadScreenButton(
             GuiSchematicLoad gui, Supplier<WidgetSchematicBrowser> browser
     ) {
-        if (!shouldShowButton()) {
+        if (!QuickLitematicaMaterialButtons.shouldShowContainerLoadButton(gui)) {
             return null;
         }
 
