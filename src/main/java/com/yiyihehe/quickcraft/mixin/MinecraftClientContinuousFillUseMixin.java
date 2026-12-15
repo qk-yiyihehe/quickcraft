@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.mixin;
 
+import com.yiyihehe.quickcraft.QuickBackgroundContainerOpen;
 import com.yiyihehe.quickcraft.QuickContainerCopy;
 import com.yiyihehe.quickcraft.QuickMaterialCollector;
 import com.yiyihehe.quickcraft.QuickTweakerooHoldUse;
@@ -23,19 +24,19 @@ public abstract class MinecraftClientContinuousFillUseMixin {
         if (screen instanceof HandledScreen<?> containerScreen
                 && (QuickTweakerooHoldUse.INSTANCE.interceptScreen(containerScreen)
                         || QuickContainerCopy.shouldSuppressBackgroundHandledScreenOpen(containerScreen.getScreenHandler())
-                        || QuickMaterialCollector.shouldSuppressBackgroundHandledScreenOpen())) {
+                        || QuickMaterialCollector.shouldHideBackgroundHandledScreen())) {
             ci.cancel();
         }
     }
 
     @Inject(method = "doItemUse", at = @At("HEAD"), cancellable = true)
     private void quickcraft$suppressContinuousFillUse(CallbackInfo ci) {
-        if (QuickContainerCopy.shouldSuppressContinuousFillUseInput() || QuickMaterialCollector.shouldSuppressUseInput()
-                || QuickPortableStorageTransfer.blocksItemUse()
-                || QuickTweakerooHoldUse.INSTANCE.paused((MinecraftClient) (Object) this)) {
+        MinecraftClient client = (MinecraftClient) (Object) this;
+        if (QuickPortableStorageTransfer.blocksItemUse() || QuickTweakerooHoldUse.INSTANCE.paused(client)
+                || QuickBackgroundContainerOpen.shouldSuppressUse(client)) {
             ci.cancel();
         } else {
-            QuickShulkerRestockFallback.itemUseStarted((MinecraftClient) (Object) this);
+            QuickShulkerRestockFallback.itemUseStarted(client);
         }
     }
 }

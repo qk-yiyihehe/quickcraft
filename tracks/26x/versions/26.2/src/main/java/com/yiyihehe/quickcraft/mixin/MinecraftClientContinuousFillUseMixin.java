@@ -1,7 +1,6 @@
 package com.yiyihehe.quickcraft.mixin;
 
-import com.yiyihehe.quickcraft.QuickContainerCopy;
-import com.yiyihehe.quickcraft.QuickMaterialCollector;
+import com.yiyihehe.quickcraft.QuickBackgroundContainerOpen;
 import com.yiyihehe.quickcraft.QuickTweakerooHoldUse;
 import com.yiyihehe.quickcraft.portablestorage.QuickPortableStorageTransfer;
 import com.yiyihehe.quickcraft.portablestorage.QuickShulkerRestockFallback;
@@ -19,12 +18,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MinecraftClientContinuousFillUseMixin {
     @Inject(method = "startUseItem", at = @At("HEAD"), cancellable = true)
     private void quickcraft$suppressContinuousFillUse(CallbackInfo ci) {
-        if (QuickContainerCopy.shouldSuppressContinuousFillUseInput() || QuickMaterialCollector.shouldSuppressUseInput()
-                || QuickPortableStorageTransfer.blocksItemUse()
-                || QuickTweakerooHoldUse.INSTANCE.paused((Minecraft) (Object) this)) {
+        Minecraft client = (Minecraft) (Object) this;
+        if (QuickPortableStorageTransfer.blocksItemUse() || QuickTweakerooHoldUse.INSTANCE.paused(client)
+                || QuickBackgroundContainerOpen.shouldSuppressUse(client)) {
             ci.cancel();
         } else {
-            QuickShulkerRestockFallback.itemUseStarted((Minecraft) (Object) this);
+            QuickShulkerRestockFallback.itemUseStarted(client);
         }
     }
 }

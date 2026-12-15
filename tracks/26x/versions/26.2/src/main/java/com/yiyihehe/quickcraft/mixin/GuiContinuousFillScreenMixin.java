@@ -21,7 +21,7 @@ public abstract class GuiContinuousFillScreenMixin {
         if (screen instanceof AbstractContainerScreen<?> containerScreen
                 && (QuickTweakerooHoldUse.INSTANCE.interceptScreen(containerScreen)
                         || QuickContainerCopy.shouldSuppressBackgroundHandledScreenOpen(containerScreen.getMenu())
-                        || QuickMaterialCollector.shouldSuppressBackgroundHandledScreenOpen())) {
+                        || QuickMaterialCollector.shouldHideBackgroundHandledScreen())) {
             ci.cancel();
         }
     }

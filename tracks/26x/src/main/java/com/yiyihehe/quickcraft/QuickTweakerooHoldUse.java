@@ -42,11 +42,14 @@ public final class QuickTweakerooHoldUse {
     }
 
     public boolean paused(Minecraft client) {
+        if (pending != null && pending.inventory != null && pending.matches(client)) {
+            return true;
+        }
         if (!enabled(client)) {
             return false;
         }
         var screen = QuickClientScreenAccess.currentScreen(client);
-        if (pending != null && pending.inventory != null || screen instanceof InventoryScreen
+        if (screen instanceof InventoryScreen
                 || screen instanceof CreativeModeInventoryScreen
                 || QuickCraftKeyBindings.isVanillaKeyDown(client, client.options.keyInventory)) {
             return true;
@@ -58,7 +61,7 @@ public final class QuickTweakerooHoldUse {
 
     public void rememberUse(Minecraft client, BlockHitResult hit) {
         if (!enabled(client) || QuickClientScreenAccess.currentScreen(client) != null || paused(client)
-                || !client.options.keyUse.isDown() && !backgroundBusy()) {
+                || !client.options.keyUse.isDown() || backgroundBusy()) {
             return;
         }
         var type = QuickContainerCopy.getSupportedContainerType(client, hit);
@@ -70,14 +73,17 @@ public final class QuickTweakerooHoldUse {
 
     public boolean interceptScreen(AbstractContainerScreen<?> screen) {
         Minecraft client = Minecraft.getInstance();
-        if (!enabled(client)) {
+        boolean late = QuickBackgroundContainerOpen.INSTANCE.takeLateScreen(client, screen);
+        boolean inventory = screen instanceof InventoryScreen || screen instanceof CreativeModeInventoryScreen;
+        boolean hold = enabled(client);
+        if (client.player == null || client.level == null || !hold && !late && !(inventory && backgroundBusy())) {
             return false;
         }
-        boolean cancelled = QuickContainerToolSync.INSTANCE.interceptInterrupted(client, screen);
+        boolean cancelled = late || hold && QuickContainerToolSync.INSTANCE.interceptInterrupted(client, screen);
         if (pending != null && !pending.matches(client)) {
             pending = null;
         }
-        if (screen instanceof InventoryScreen || screen instanceof CreativeModeInventoryScreen) {
+        if (inventory) {
             if (pending != null) {
                 pending.interrupted = true;
             }
@@ -110,14 +116,15 @@ public final class QuickTweakerooHoldUse {
 
     private boolean backgroundBusy() {
         return QuickContainerCopy.shouldHideBackgroundHandledScreen()
-                || QuickMaterialCollector.shouldSuppressBackgroundHandledScreenOpen();
+                || QuickMaterialCollector.shouldHideBackgroundHandledScreen();
     }
 
     void tick(Minecraft client) {
+        QuickBackgroundContainerOpen.INSTANCE.tick(client);
         if (pending == null) {
             return;
         }
-        if (!pending.matches(client) || --pending.ticks < 0 || !enabled(client)) {
+        if (!pending.matches(client) || --pending.ticks < 0 || pending.inventory == null && !enabled(client)) {
             pending = null;
             return;
         }

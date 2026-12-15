@@ -133,6 +133,7 @@ public final class QuickMaterialCollector implements ClientModInitializer {
                         )
                 );
                 stopTask(client, true);
+                suppressUseUntilRelease = false;
                 return;
             }
             if (++activeTask.holdTicks < LONG_PRESS_TICKS) {
@@ -184,6 +185,7 @@ public final class QuickMaterialCollector implements ClientModInitializer {
         }
         activeTask.longPressActivated = longPressSessionActive;
         interactionManager.interactBlock(player, Hand.MAIN_HAND, hitResult);
+        QuickBackgroundContainerOpen.INSTANCE.expectCollection(client, hitResult, OPEN_TIMEOUT_TICKS);
     }
 
     private void processTask(MinecraftClient client) {
@@ -455,6 +457,7 @@ public final class QuickMaterialCollector implements ClientModInitializer {
         }
 
         client.interactionManager.interactBlock(client.player, Hand.MAIN_HAND, activeTask.hitResult);
+        QuickBackgroundContainerOpen.INSTANCE.expectCollection(client, activeTask.hitResult, OPEN_TIMEOUT_TICKS);
         activeTask.stage = CollectionStage.WAIT_REOPEN;
         activeTask.ticks = 0;
     }
@@ -616,7 +619,7 @@ public final class QuickMaterialCollector implements ClientModInitializer {
     }
 
     private boolean sendOpenQuickShulkerPacket(int slotId) {
-        return canOpenQuickShulker() && QuickShulkerConnection.sendOpen(slotId);
+        return canOpenQuickShulker() && QuickBackgroundContainerOpen.INSTANCE.openShulker(slotId, OPEN_TIMEOUT_TICKS);
     }
 
     private boolean canOpenQuickShulker() {
@@ -754,10 +757,6 @@ public final class QuickMaterialCollector implements ClientModInitializer {
 
     public static boolean shouldHideBackgroundHandledScreen() {
         return activeTask != null;
-    }
-
-    public static boolean shouldSuppressBackgroundHandledScreenOpen() {
-        return activeTask != null || suppressUseUntilRelease;
     }
 
     public static boolean shouldSuppressUseInput() {

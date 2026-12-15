@@ -1,5 +1,6 @@
 package com.yiyihehe.quickcraft.mixin;
 
+import com.yiyihehe.quickcraft.QuickBackgroundContainerOpen;
 import com.yiyihehe.quickcraft.QuickContainerCopy;
 import com.yiyihehe.quickcraft.QuickContainerToolSync;
 import com.yiyihehe.quickcraft.QuickTweakerooHoldUse;
@@ -69,6 +70,7 @@ public class LitematicaClientPlayerInteractionManagerMixin {
     }
 
     private static void quickcraft$clearPendingContainerUsesStatic() {
+        QuickBackgroundContainerOpen.INSTANCE.clear();
         QuickLitematicaContainerVerifier.clearPendingContainerUses();
     }
 

@@ -470,14 +470,13 @@ public final class QuickContainerLock implements ClientModInitializer {
     }
 
     private static void prepareQuickShulkerOpen(ItemStack stack, int slot, AbstractContainerMenu sourceHandler) {
-        if (isShulkerBoxItem(stack)) {
-            pendingContainerKey = QUICK_SHULKER_CONTAINER_KEY_PREFIX + slot;
-            pendingShulkerBoxOpen = true;
-        } else if (stack.is(Items.ENDER_CHEST)) {
-            pendingContainerKey = ENDER_CHEST_KEY;
-        } else {
+        boolean box = isShulkerBoxItem(stack);
+        if (!box && !stack.is(Items.ENDER_CHEST)) {
             return;
         }
+        QuickBackgroundContainerOpen.INSTANCE.clear();
+        pendingShulkerBoxOpen = box;
+        pendingContainerKey = box ? QUICK_SHULKER_CONTAINER_KEY_PREFIX + slot : ENDER_CHEST_KEY;
         pendingSourceHandler = sourceHandler;
     }
 

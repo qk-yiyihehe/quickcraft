@@ -474,6 +474,9 @@ public final class QuickContainerCopy implements ClientModInitializer {
             );
             return;
         }
+        QuickBackgroundContainerOpen.INSTANCE.expectFill(
+                client, continuousTask.target.type(), continuousTask.alternateBarrelTemplate != null, OPEN_TIMEOUT_TICKS
+        );
         continuousTask.stage = ContinuousStage.WAIT_TARGET_SCREEN;
         continuousTask.ticks = 0;
     }
@@ -639,7 +642,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
         }
 
         int currentSyncId = handler.syncId;
-        if (!sendOpenQuickShulkerPacket(source.slotId())) {
+        if (!QuickBackgroundContainerOpen.INSTANCE.openShulker(source.slotId(), BACKGROUND_ACTION_TIMEOUT_TICKS)) {
             stopContinuousTask(
                     client,
                     true,
@@ -743,7 +746,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
             );
             if (nextSource != null) {
                 int currentSyncId = handler.syncId;
-                if (!sendOpenQuickShulkerPacket(nextSource.slotId())) {
+                if (!QuickBackgroundContainerOpen.INSTANCE.openShulker(nextSource.slotId(), BACKGROUND_ACTION_TIMEOUT_TICKS)) {
                     stopContinuousTask(
                             client,
                             true,
@@ -2772,10 +2775,6 @@ public final class QuickContainerCopy implements ClientModInitializer {
 
     private boolean canUseQuickShulkerOpenPacket() {
         return QuickShulkerConnection.canOpen();
-    }
-
-    private boolean sendOpenQuickShulkerPacket(int slotId) {
-        return QuickShulkerConnection.sendOpen(slotId);
     }
 
     private static SupportedContainerType getSupportedContainerType(
