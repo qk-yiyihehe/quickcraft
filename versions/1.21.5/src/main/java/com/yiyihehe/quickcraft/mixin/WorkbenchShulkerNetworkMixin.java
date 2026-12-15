@@ -6,6 +6,7 @@ import com.yiyihehe.quickcraft.crafting.QuickCraftMouseCraftAckExecutor;
 import com.yiyihehe.quickcraft.crafting.QuickCraftStonecutter;
 import com.yiyihehe.quickcraft.crafting.QuickCraftWorkbenchShulkerCraft;
 import com.yiyihehe.quickcraft.portablestorage.QuickShulkerRestockFallback;
+import net.minecraft.network.packet.s2c.play.OpenScreenS2CPacket;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.entity.EntityStatuses;
@@ -33,6 +34,11 @@ public abstract class WorkbenchShulkerNetworkMixin {
                 packet.getStack()
         );
         com.yiyihehe.quickcraft.sort.QuickCrossBoxSortSync.recordSlot(packet.getSyncId(), packet.getRevision());
+    }
+
+    @Inject(method = "onOpenScreen", at = @At("RETURN"))
+    private void quickcraft$onContainerOpen(OpenScreenS2CPacket packet, CallbackInfo ci) {
+        QuickContainerToolSync.onServerOpen(packet.getSyncId());
     }
 
     @Inject(method = "onInventory", at = @At("RETURN"))

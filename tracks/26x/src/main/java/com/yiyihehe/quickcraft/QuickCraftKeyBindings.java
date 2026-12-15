@@ -13,6 +13,9 @@ public final class QuickCraftKeyBindings {
         if (keyBinding == null || keyBinding.isUnbound()) {
             return false;
         }
+        if (client != null && keyBinding == client.options.keyUse && QuickTweakerooHoldUse.INSTANCE.paused(client)) {
+            return false;
+        }
         return keyBinding.isDown() || client != null && isPhysicalKeyDown(client, keyBinding);
     }
 
@@ -23,7 +26,7 @@ public final class QuickCraftKeyBindings {
     /** 仅在热键与原版键完全一致时，接受其他模组设置的原版逻辑按键状态。 */
     public static boolean isHotkeyDown(Minecraft client, IKeybind keybind, KeyMapping vanillaFallback) {
         if (isHotkeyDown(keybind)) {
-            return true;
+            return client == null || vanillaFallback != client.options.keyUse || !QuickTweakerooHoldUse.INSTANCE.paused(client);
         }
         if (keybind == null || vanillaFallback == null || vanillaFallback.isUnbound()) {
             return false;
@@ -49,7 +52,7 @@ public final class QuickCraftKeyBindings {
         return QuickCraftKeyBindingsAccess.isLeftMouseButtonDown(client);
     }
 
-    private static boolean isPhysicalKeyDown(Minecraft client, KeyMapping keyBinding) {
+    static boolean isPhysicalKeyDown(Minecraft client, KeyMapping keyBinding) {
         return QuickCraftKeyBindingsAccess.isPhysicalKeyDown(client, keyBinding);
     }
 }

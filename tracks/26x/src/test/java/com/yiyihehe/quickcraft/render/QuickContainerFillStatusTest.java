@@ -1,10 +1,10 @@
 package com.yiyihehe.quickcraft.render;
 
-import com.yiyihehe.quickcraft.QuickClientScreenAccess;
-import com.yiyihehe.quickcraft.QuickContainerCopy;
+import com.yiyihehe.quickcraft.QuickContainerToolSync;
 import com.yiyihehe.quickcraft.QuickCraftMinecraftTestBootstrap;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
-import com.yiyihehe.quickcraft.litematica.QuickLitematicaContainerAutofill;
+import com.yiyihehe.quickcraft.config.QuickCraftConfigs.ContainerToolMode;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
@@ -134,55 +134,41 @@ class QuickContainerFillStatusTest {
 
     @Test
     void copyTimeoutEndsTheMarkerItCreated() throws Exception {
-        enableStatus();
-        ClientLevel world = pairWorld();
-        Minecraft client = client(world);
-        BlockHitResult hit = hit(RIGHT);
-        QuickContainerFillStatus.Handle handle = QuickContainerFillStatus.begin(client, hit);
-        QuickContainerCopy copy = new QuickContainerCopy();
-        setStaticField(QuickContainerCopy.class, "pendingAction", pendingAction("APPLY"));
-        setStaticField(QuickContainerCopy.class, "pendingContainerType", null);
-        setStaticField(QuickContainerCopy.class, "pendingFillTarget", hit);
-        setStaticField(QuickContainerCopy.class, "pendingFillStatus", handle);
-        setStaticField(QuickContainerCopy.class, "pendingTicks", 21);
-        try (var screenAccess = mockScreenAccess(client)) {
-            Method process = QuickContainerCopy.class.getDeclaredMethod("processPendingOpen", Minecraft.class);
-            process.setAccessible(true);
-            process.invoke(copy, client);
-        }
-
-        assertThat(QuickContainerFillStatus.MARKERS.get(target(world, hit)).status).isEqualTo(
-                QuickContainerFillStatus.Status.FAILED
-        );
-        assertThat(QuickContainerFillStatus.MARKERS.get(target(world, hit)).status).isNotEqualTo(
-                QuickContainerFillStatus.Status.FILLING
-        );
+        assertTimeoutEndsMarker(ContainerToolMode.QUICK_COPY);
     }
 
     @Test
     void autofillTimeoutEndsTheMarkerItCreated() throws Exception {
-        enableStatus();
+        assertTimeoutEndsMarker(null);
+    }
+
+    private static void assertTimeoutEndsMarker(ContainerToolMode mode) throws Exception {
         ClientLevel world = pairWorld();
         Minecraft client = client(world);
         BlockHitResult hit = hit(RIGHT);
-        QuickContainerFillStatus.Handle handle = QuickContainerFillStatus.begin(client, hit);
-        QuickLitematicaContainerAutofill autofill = new QuickLitematicaContainerAutofill();
-        setField(autofill, "pendingContainerPos", RIGHT);
-        setField(autofill, "pendingFillTarget", hit);
-        setField(autofill, "pendingFillStatus", handle);
-        setField(autofill, "pendingTicks", 21);
-        try (var screenAccess = mockScreenAccess(client)) {
-            Method process = QuickLitematicaContainerAutofill.class.getDeclaredMethod(
-                    "processPendingOpen",
-                    Minecraft.class
-            );
-            process.setAccessible(true);
-            process.invoke(autofill, client);
-        }
-
-        assertThat(QuickContainerFillStatus.MARKERS.get(target(world, hit)).status).isEqualTo(
-                QuickContainerFillStatus.Status.FAILED
+        var constructor = QuickContainerToolSync.class.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        var sync = constructor.newInstance();
+        Method enqueue = QuickContainerToolSync.class.getDeclaredMethod(
+                "enqueue", Minecraft.class, HitResult.class, ContainerToolMode.class, boolean.class
         );
+        enqueue.setAccessible(true);
+        Method tick = QuickContainerToolSync.class.getDeclaredMethod("tick", Minecraft.class);
+        tick.setAccessible(true);
+        try (var configs = mockStatic(QuickCraftConfigs.class)) {
+            configs.when(QuickCraftConfigs::areContainerFillStatusOutlinesVisible).thenReturn(true);
+            configs.when(QuickCraftConfigs::isContainerToolModeEnabled).thenReturn(mode != null);
+            configs.when(QuickCraftConfigs::getContainerToolMode).thenReturn(mode);
+            configs.when(QuickCraftConfigs::isLitematicaContainerAutofillEnabled).thenReturn(mode == null);
+            enqueue.invoke(sync, client, hit, mode, false);
+            for (int i = 0; i < 20; i++) {
+                tick.invoke(sync, client);
+            }
+            var marker = QuickContainerFillStatus.MARKERS.get(target(world, hit));
+            assertThat(marker.status).isEqualTo(QuickContainerFillStatus.Status.FILLING);
+            tick.invoke(sync, client);
+            assertThat(marker.status).isEqualTo(QuickContainerFillStatus.Status.FAILED);
+        }
     }
 
     @Test
@@ -199,12 +185,6 @@ class QuickContainerFillStatusTest {
         assertThat(QuickContainerFillStatus.MARKERS.get(target(client.level, hit)).status).isEqualTo(
                 QuickContainerFillStatus.Status.FILLING
         );
-    }
-
-    private static org.mockito.MockedStatic<QuickClientScreenAccess> mockScreenAccess(Minecraft client) {
-        var mock = mockStatic(QuickClientScreenAccess.class);
-        mock.when(() -> QuickClientScreenAccess.currentScreen(client)).thenReturn(null);
-        return mock;
     }
 
     private static void enableStatus() {
@@ -246,23 +226,5 @@ class QuickContainerFillStatusTest {
 
     private static QuickContainerFillStatus.Target target(ClientLevel world, BlockHitResult hit) {
         return QuickContainerFillStatus.Target.from(world, hit);
-    }
-
-    @SuppressWarnings({ "rawtypes", "unchecked" })
-    private static Object pendingAction(String name) throws Exception {
-        Class<?> type = Class.forName("com.yiyihehe.quickcraft.QuickContainerCopy$PendingAction");
-        return Enum.valueOf((Class<? extends Enum>) type, name);
-    }
-
-    private static void setField(Object target, String name, Object value) throws Exception {
-        java.lang.reflect.Field field = target.getClass().getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(target, value);
-    }
-
-    private static void setStaticField(Class<?> type, String name, Object value) throws Exception {
-        java.lang.reflect.Field field = type.getDeclaredField(name);
-        field.setAccessible(true);
-        field.set(null, value);
     }
 }

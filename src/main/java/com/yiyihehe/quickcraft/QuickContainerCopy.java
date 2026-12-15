@@ -75,14 +75,10 @@ public final class QuickContainerCopy implements ClientModInitializer {
     private static final int BACKGROUND_ACTION_TIMEOUT_TICKS = 40;
     private static final int CONTINUOUS_REOPEN_DELAY_TICKS = 1;
 
-    private static boolean lastUseDown;
     private static boolean lastContinuousFillDown;
-    private static int pendingTicks;
-    private static ScreenHandler pendingWarehouseMenu;
-    private static PendingAction pendingAction = PendingAction.NONE;
-    private static SupportedContainerType pendingContainerType;
-    private static HitResult pendingFillTarget;
-    private static QuickContainerFillStatus.Handle pendingFillStatus;
+    private HandledScreen<?> warehouseScreen;
+    private HitResult pendingFillTarget;
+    private QuickContainerFillStatus.Handle pendingFillStatus;
     private static RecordedContainerTemplate recordedTemplate;
     private static boolean allowQuickShulkerSources;
     private static ContinuousFillTask continuousTask;
@@ -94,6 +90,14 @@ public final class QuickContainerCopy implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
+        QuickContainerToolSync.INSTANCE.register(QuickCraftConfigs.ContainerToolMode.QUICK_COPY, (screen, target, status) -> {
+            MinecraftClient client = MinecraftClient.getInstance();
+            QuickContainerLock.runForAction(
+                    QuickSlotLockAction.COPY_CONTAINER,
+                    () -> applySynced(client, screen, target, status)
+            );
+            return false;
+        });
         QuickContainerFillStatus.initialize();
         QuickContainerToolModeHud.initialize();
         QuickContainerWarehouseSupply.initialize();
@@ -116,13 +120,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
             return false;
         }
 
-        pendingAction = PendingAction.RECORD;
-        pendingContainerType = type;
-        QuickContainerFillStatus.stop(client, pendingFillStatus, false);
-        pendingFillTarget = hitResult;
-        pendingFillStatus = null;
-        pendingWarehouseMenu = null;
-        pendingTicks = 0;
+        QuickContainerToolSync.INSTANCE.recordUse(client, hitResult);
         if (hitResult instanceof BlockHitResult blockHitResult) {
             client.interactionManager.interactBlock(client.player, Hand.MAIN_HAND, blockHitResult);
         } else if (hitResult instanceof EntityHitResult entityHitResult) {
@@ -215,15 +213,8 @@ public final class QuickContainerCopy implements ClientModInitializer {
         processPendingStashRecovery(client);
         if (!QuickCraftConfigs.isQuickContainerCopyEnabled() && !QuickCraftConfigs
                 .isLitematicaContainerAutofillEnabled()) {
-            lastUseDown = false;
             lastContinuousFillDown = false;
-            pendingAction = PendingAction.NONE;
-            pendingContainerType = null;
-            QuickContainerFillStatus.stop(client, pendingFillStatus, true);
-            pendingFillTarget = null;
-            pendingFillStatus = null;
-            pendingWarehouseMenu = null;
-            pendingTicks = 0;
+            cancelWarehouseFill(client);
             stopContinuousTask(client, false, null);
             return;
         }
@@ -233,10 +224,27 @@ public final class QuickContainerCopy implements ClientModInitializer {
             QuickContainerLock.runForAction(continuousTask.template.slotLockAction(), () -> processContinuousTask(client));
         }
 
-        if (continuousTask == null) {
-            handleUseAttempt(client);
-            processPendingOpen(client);
+        if (warehouseScreen != null) {
+            if (!QuickCraftConfigs.isQuickContainerCopyEnabled() || client.currentScreen != warehouseScreen
+                    || client.player == null || client.player.currentScreenHandler != warehouseScreen.getScreenHandler()) {
+                cancelWarehouseFill(client);
+                return;
+            }
+            var screen = warehouseScreen;
+            var target = pendingFillTarget;
+            var status = pendingFillStatus;
+            warehouseScreen = null;
+            pendingFillTarget = null;
+            pendingFillStatus = null;
+            applySynced(client, screen, target, status);
         }
+    }
+
+    private void cancelWarehouseFill(MinecraftClient client) {
+        QuickContainerFillStatus.stop(client, pendingFillStatus, true);
+        warehouseScreen = null;
+        pendingFillTarget = null;
+        pendingFillStatus = null;
     }
 
     private void handleContinuousFillHotkey(MinecraftClient client) {
@@ -270,7 +278,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
     }
 
     private void tryStartContinuousTask(MinecraftClient client) {
-        if (pendingAction == PendingAction.RECORD) {
+        if (QuickContainerToolSync.INSTANCE.recording()) {
             return;
         }
         var world = client == null ? null : client.world;
@@ -308,13 +316,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
         }
 
         QuickLitematicaContainerAutofill.cancelPendingForContinuousFill(client);
-        pendingAction = PendingAction.NONE;
-        pendingContainerType = null;
-        QuickContainerFillStatus.stop(client, pendingFillStatus, false);
-        pendingFillTarget = null;
-        pendingFillStatus = null;
-        pendingWarehouseMenu = null;
-        pendingTicks = 0;
+        cancelWarehouseFill(client);
         suppressedContinuousTarget = null;
         ContinuousTemplate initialTemplate = template != null ? template : largeBarrelTemplate;
         continuousTask = new ContinuousFillTask(
@@ -429,11 +431,8 @@ public final class QuickContainerCopy implements ClientModInitializer {
             return;
         }
         if (client.currentScreen != null && !(client.currentScreen instanceof HandledScreen<?>)) {
-            stopContinuousTask(
-                    client,
-                    false,
-                    Text.translatable("quickcraft.message.container_copy.background_screen_open")
-            );
+            stopContinuousTask(client, false,
+                    Text.translatable("quickcraft.message.container_copy.background_screen_open"));
             return;
         }
 
@@ -453,7 +452,8 @@ public final class QuickContainerCopy implements ClientModInitializer {
         }
         ScreenHandler handler = getOpenHandledContainer(client);
         if (handler != null && bindContinuousTargetMenu(client, handler)) {
-            continuousTask.stage = ContinuousStage.FILL_TARGET;
+            continuousTask.stage = QuickContainerToolSync.hasSyncedContents(handler)
+                    ? ContinuousStage.FILL_TARGET : ContinuousStage.WAIT_TARGET_SCREEN;
             continuousTask.ticks = 0;
             return;
         }
@@ -484,7 +484,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
         }
         continuousTask.ticks++;
         ScreenHandler handler = getOpenHandledContainer(client);
-        if (handler == null) {
+        if (handler == null || !QuickContainerToolSync.hasSyncedContents(handler)) {
             if (continuousTask.ticks > OPEN_TIMEOUT_TICKS) {
                 stopContinuousTask(
                         client,
@@ -673,7 +673,8 @@ public final class QuickContainerCopy implements ClientModInitializer {
             return;
         }
 
-        if (handler instanceof ShulkerBoxScreenHandler && handler.syncId != continuousTask.previousSyncId) {
+        if (handler instanceof ShulkerBoxScreenHandler && handler.syncId != continuousTask.previousSyncId
+                && QuickContainerToolSync.hasSyncedContents(handler)) {
             continuousTask.stage = ContinuousStage.EXTRACT_SOURCE;
             continuousTask.ticks = 0;
             return;
@@ -810,10 +811,6 @@ public final class QuickContainerCopy implements ClientModInitializer {
         Text displayMessage = stashPending ? stashPendingMessage(message, stash) : message;
         QuickContainerFillStatus.stop(client, task.fillStatus, displayMessage != null);
         suppressedContinuousTarget = lastContinuousFillDown ? task.target : null;
-        if (lastContinuousFillDown) {
-            // 本 tick 结束后台任务后仍会进入普通右键处理；消费同一次按住，避免重复打开已填完的容器。
-            lastUseDown = true;
-        }
         task.batchFreeSlotsTarget = -1;
         task.temporaryStash = null;
         continuousTask = null;
@@ -1056,7 +1053,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
         }
     }
 
-    private void clearLitematicaHandledScreenBinding() {
+    private static void clearLitematicaHandledScreenBinding() {
         if (FabricLoader.getInstance().isModLoaded("litematica")) {
             QuickLitematicaContainerVerifier.clearCurrentHandledScreenBinding();
         }
@@ -1124,100 +1121,52 @@ public final class QuickContainerCopy implements ClientModInitializer {
         return false;
     }
 
-    private void handleUseAttempt(MinecraftClient client) {
-        if (suppressedContinuousTarget != null && lastContinuousFillDown) {
-            lastUseDown = QuickCraftKeyBindings.isVanillaKeyDown(client, client.options.useKey);
-            return;
-        }
-        if (pendingAction != PendingAction.NONE || !QuickCraftConfigs.isQuickContainerCopyEnabled()
-                || recordedTemplate == null || client.player == null || client.world == null
-                || client.currentScreen != null) {
-            lastUseDown = false;
-            return;
-        }
-
-        boolean useDown = QuickCraftKeyBindings.isVanillaKeyDown(client, client.options.useKey);
-        if (useDown && !lastUseDown) {
-            if (QuickMaterialCollector.shouldHandleCurrentTarget(client) || QuickLitematicaContainerAutofill
-                    .shouldHandleCurrentTarget(client)) {
-                lastUseDown = true;
-                return;
-            }
-
-            SupportedContainerType type = getSupportedContainerType(client, client.crosshairTarget);
-            boolean largeBarrelTemplate = recordedTemplate.type == SupportedContainerType.LARGE_BARREL;
-            if (matchesTargetType(client, client.crosshairTarget, type, recordedTemplate.type) && (largeBarrelTemplate
-                    ? isContainerFillHotkeyDown(client)
-                    : requireContainerFillHotkey(client))) {
-                pendingAction = PendingAction.APPLY;
-                pendingContainerType = type;
-                pendingFillTarget = client.crosshairTarget;
-                pendingWarehouseMenu = null;
-                pendingTicks = 0;
-                pendingFillStatus = largeBarrelTemplate ? null
-                        : QuickContainerFillStatus.begin(client, pendingFillTarget);
-            }
-        }
-
-        lastUseDown = useDown;
+    static boolean hasLargeBarrelTemplate() {
+        return recordedTemplate != null && recordedTemplate.type == SupportedContainerType.LARGE_BARREL;
     }
 
-    private void processPendingOpen(MinecraftClient client) {
-        if (pendingAction == PendingAction.NONE) {
-            return;
+    static boolean canApplyOnUse(MinecraftClient client, HitResult hit) {
+        if (recordedTemplate == null || shouldSuppressContinuousFillUseInput()) {
+            return false;
         }
+        SupportedContainerType type = getSupportedContainerType(client, hit);
+        return matchesTargetType(client, hit, type, recordedTemplate.type)
+                && (recordedTemplate.type == SupportedContainerType.LARGE_BARREL
+                        ? isContainerFillHotkeyDown(client)
+                        : requireContainerFillHotkey(client));
+    }
 
-        pendingTicks++;
-        if (!(client.currentScreen instanceof HandledScreen<?> screen)
-                || pendingWarehouseMenu != null && pendingWarehouseMenu != screen.getScreenHandler()) {
-            if (pendingWarehouseMenu != null || pendingTicks > OPEN_TIMEOUT_TICKS) {
-                QuickContainerFillStatus.stop(client, pendingFillStatus, true);
-                pendingAction = PendingAction.NONE;
-                pendingContainerType = null;
-                pendingFillTarget = null;
-                pendingFillStatus = null;
-                pendingWarehouseMenu = null;
-                pendingTicks = 0;
-            }
-            return;
+    static void recordSynced(MinecraftClient client, ScreenHandler handler, HitResult hit) {
+        SupportedContainerType type = syncedType(client, handler, hit);
+        if (type != null) {
+            QuickContainerLock.runForAction(QuickSlotLockAction.COPY_CONTAINER, () -> recordTemplate(client, handler, type));
+            closeCurrentScreen(client);
         }
+    }
 
-        ScreenHandler handler = screen.getScreenHandler();
-        SupportedContainerType expectedType = pendingContainerType;
-        SupportedContainerType type = expectedType;
-        QuickLargeBarrel barrelPair = type == SupportedContainerType.BARREL && QuickLargeBarrel.hasSixRows(handler)
-                ? getLargeBarrelPair(client, pendingFillTarget)
-                : null;
-        if (barrelPair != null) {
+    private static SupportedContainerType syncedType(MinecraftClient client, ScreenHandler handler, HitResult target) {
+        SupportedContainerType type = getSupportedContainerType(client, target);
+        if (type == SupportedContainerType.BARREL && QuickLargeBarrel.hasSixRows(handler)
+                && getLargeBarrelPair(client, target) != null) {
             type = SupportedContainerType.LARGE_BARREL;
         }
-        if (type == null || !isSupportedHandlerForType(handler, type)) {
-            QuickContainerFillStatus.stop(client, pendingFillStatus, true);
-            pendingAction = PendingAction.NONE;
-            pendingContainerType = null;
-            pendingFillTarget = null;
-            pendingFillStatus = null;
-            pendingWarehouseMenu = null;
-            pendingTicks = 0;
+        return type != null && isSupportedHandlerForType(handler, type) ? type : null;
+    }
+
+    private void applySynced(
+            MinecraftClient client,
+            HandledScreen<?> screen,
+            HitResult fillTarget,
+            QuickContainerFillStatus.Handle fillStatus
+    ) {
+        ScreenHandler handler = screen.getScreenHandler();
+        SupportedContainerType type = syncedType(client, handler, fillTarget);
+        if (type == null) {
+            QuickContainerFillStatus.stop(client, fillStatus, true);
             return;
         }
-
-        PendingAction action = pendingAction;
-        HitResult fillTarget = pendingFillTarget;
-        QuickContainerFillStatus.Handle fillStatus = pendingFillStatus;
-        pendingAction = PendingAction.NONE;
-        pendingContainerType = null;
-        pendingFillTarget = null;
-        pendingFillStatus = null;
-        pendingWarehouseMenu = null;
-        pendingTicks = 0;
-
-        if (action == PendingAction.RECORD) {
-            recordTemplate(client, handler, type);
-            closeCurrentScreen(client);
-            return;
-        }
-
+        QuickLargeBarrel barrelPair = type == SupportedContainerType.LARGE_BARREL
+                ? getLargeBarrelPair(client, fillTarget) : null;
         if (recordedTemplate != null && recordedTemplate.type == SupportedContainerType.LARGE_BARREL
                 && type == SupportedContainerType.BARREL) {
             return;
@@ -1240,12 +1189,9 @@ public final class QuickContainerCopy implements ClientModInitializer {
                 recordedTemplate.slotTemplates
         ) == QuickContainerWarehouseSupply.Result.WAIT) {
             // 还差仓库到货：把这次待处理状态原样放回，下一 tick 重新判定。
-            pendingAction = action;
-            pendingContainerType = expectedType;
+            warehouseScreen = screen;
             pendingFillTarget = fillTarget;
             pendingFillStatus = fillStatus;
-            pendingWarehouseMenu = handler;
-            pendingTicks = 0;
             return;
         }
 
@@ -1291,7 +1237,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
         suppressedContinuousTarget = new TargetInteraction(target, type);
     }
 
-    private void recordTemplate(MinecraftClient client, ScreenHandler handler, SupportedContainerType type) {
+    private static void recordTemplate(MinecraftClient client, ScreenHandler handler, SupportedContainerType type) {
         List<Integer> containerSlotIds = getContainerSlotIds(handler);
         List<ItemStack> templates = new ArrayList<>(containerSlotIds.size());
         List<Boolean> disabledStates = new ArrayList<>(containerSlotIds.size());
@@ -2930,7 +2876,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
         return entityHitResult.getEntity() instanceof HopperMinecartEntity ? SupportedContainerType.HOPPER : null;
     }
 
-    private static SupportedContainerType getSupportedContainerType(MinecraftClient client, HitResult hitResult) {
+    static SupportedContainerType getSupportedContainerType(MinecraftClient client, HitResult hitResult) {
         if (hitResult instanceof BlockHitResult blockHitResult) {
             return getSupportedContainerType(client, blockHitResult);
         }
@@ -2940,7 +2886,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
         return null;
     }
 
-    private static boolean isSupportedHandlerForType(ScreenHandler handler, SupportedContainerType type) {
+    static boolean isSupportedHandlerForType(ScreenHandler handler, SupportedContainerType type) {
         return switch (type) {
             case HOPPER -> handler instanceof HopperScreenHandler;
             case SMALL_CHEST, BARREL -> handler instanceof GenericContainerScreenHandler genericHandler
@@ -3039,7 +2985,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
         };
     }
 
-    private boolean isCrafterInputSlotDisabled(ScreenHandler handler, int slotId) {
+    private static boolean isCrafterInputSlotDisabled(ScreenHandler handler, int slotId) {
         return handler instanceof CrafterScreenHandler crafterHandler && crafterHandler.isSlotDisabled(slotId);
     }
 
@@ -3048,7 +2994,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
         sendStatusMessage(client, Text.translatable("quickcraft.message.container_copy.cache_cleared"));
     }
 
-    private void closeCurrentScreen(MinecraftClient client) {
+    private static void closeCurrentScreen(MinecraftClient client) {
         clearLitematicaHandledScreenBinding();
         if (client.player != null) {
             client.player.closeHandledScreen();
@@ -3059,10 +3005,6 @@ public final class QuickContainerCopy implements ClientModInitializer {
         if (client != null && client.player != null) {
             client.player.sendMessage(message, true);
         }
-    }
-
-    private enum PendingAction {
-        NONE, RECORD, APPLY
     }
 
     private enum ContinuousStage {
@@ -3189,7 +3131,7 @@ public final class QuickContainerCopy implements ClientModInitializer {
     /**
      * 类型按“实际容器种类”区分，避免不同槽位数的容器误套模板。
      */
-    private enum SupportedContainerType {
+    enum SupportedContainerType {
         HOPPER(PublicContainerType.HOPPER, "quickcraft.container_type.hopper"), SMALL_CHEST(
                 PublicContainerType.SMALL_CHEST, "quickcraft.container_type.small_chest"), LARGE_CHEST(
                         PublicContainerType.LARGE_CHEST, "quickcraft.container_type.large_chest"), BARREL(

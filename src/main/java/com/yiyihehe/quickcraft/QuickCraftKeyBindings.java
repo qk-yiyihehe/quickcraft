@@ -17,6 +17,9 @@ public final class QuickCraftKeyBindings {
         if (keyBinding == null || keyBinding.isUnbound()) {
             return false;
         }
+        if (client != null && keyBinding == client.options.useKey && QuickTweakerooHoldUse.INSTANCE.paused(client)) {
+            return false;
+        }
 
         return keyBinding.isPressed() || client != null && isPhysicalKeyDown(client, keyBinding);
     }
@@ -36,7 +39,7 @@ public final class QuickCraftKeyBindings {
      */
     public static boolean isHotkeyDown(MinecraftClient client, IKeybind keybind, KeyBinding vanillaFallback) {
         if (isHotkeyDown(keybind)) {
-            return true;
+            return client == null || vanillaFallback != client.options.useKey || !QuickTweakerooHoldUse.INSTANCE.paused(client);
         }
         if (keybind == null || vanillaFallback == null || vanillaFallback.isUnbound()) {
             return false;
@@ -61,7 +64,7 @@ public final class QuickCraftKeyBindings {
         return isMouseButtonDown(client, GLFW.GLFW_MOUSE_BUTTON_LEFT);
     }
 
-    private static boolean isPhysicalKeyDown(MinecraftClient client, KeyBinding keyBinding) {
+    static boolean isPhysicalKeyDown(MinecraftClient client, KeyBinding keyBinding) {
         InputUtil.Key boundKey = InputUtil.fromTranslationKey(keyBinding.getBoundKeyTranslationKey());
         if (boundKey == null || boundKey == InputUtil.UNKNOWN_KEY) {
             return false;

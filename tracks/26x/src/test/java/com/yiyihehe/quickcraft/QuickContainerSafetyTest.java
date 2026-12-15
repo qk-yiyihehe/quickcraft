@@ -218,25 +218,13 @@ class QuickContainerSafetyTest {
         setField(player, "inventoryMenu", inventoryMenu);
         InventoryScreen screen = mock(InventoryScreen.class);
         doReturn(inventoryMenu).when(screen).getMenu();
-        setClientScreen(client, screen);
-
-        QuickClearContainer clear = new QuickClearContainer();
-        setPending(clear, client, inventoryMenu, targetPos);
-        Method process = QuickClearContainer.class.getDeclaredMethod("processPendingOpen", Minecraft.class);
-        process.setAccessible(true);
-        try (var minecraft = mockStatic(Minecraft.class)) {
-            minecraft.when(Minecraft::getInstance).thenReturn(client);
-            QuickContainerToolSync.onServerInventoryUpdate(inventoryMenu.containerId);
-            process.invoke(clear, client);
-        }
+        syncClear(client, screen, targetPos);
 
         verify(gameMode, never()).handleContainerInput(anyInt(), anyInt(), anyInt(), any(), any());
-        assertThat(getField(clear, "pendingOpen")).isNull();
-        assertThat(getField(clear, "pendingPos")).isNull();
     }
 
     @Test
-    void pendingClearRejectsScreenForAnotherTarget() throws Exception {
+    void pendingClearSurvivesMouseMovementAndRunsOnce() throws Exception {
         BlockPos targetPos = new BlockPos(1, 64, 1);
         BlockPos otherPos = new BlockPos(2, 64, 1);
         Minecraft client = mock(Minecraft.class);
@@ -259,21 +247,10 @@ class QuickContainerSafetyTest {
         installClickHandler(menu, gameMode);
         AbstractContainerScreen<?> screen = mock(AbstractContainerScreen.class);
         doReturn(menu).when(screen).getMenu();
-        setClientScreen(client, screen);
+        syncClear(client, screen, targetPos);
 
-        QuickClearContainer clear = new QuickClearContainer();
-        setPending(clear, client, menu, targetPos);
-        Method process = QuickClearContainer.class.getDeclaredMethod("processPendingOpen", Minecraft.class);
-        process.setAccessible(true);
-        try (var minecraft = mockStatic(Minecraft.class)) {
-            minecraft.when(Minecraft::getInstance).thenReturn(client);
-            QuickContainerToolSync.onServerInventoryUpdate(menu.containerId);
-            process.invoke(clear, client);
-        }
-
-        verify(gameMode, never()).handleContainerInput(anyInt(), anyInt(), anyInt(), any(), any());
-        assertThat(getField(clear, "pendingOpen")).isNull();
-        assertThat(getField(clear, "pendingPos")).isNull();
+        verify(gameMode, atLeastOnce()).handleContainerInput(anyInt(), anyInt(), anyInt(), any(), any());
+        verify(player).closeContainer();
     }
 
     @Test
@@ -337,21 +314,10 @@ class QuickContainerSafetyTest {
         installClickHandler(menu, gameMode);
         AbstractContainerScreen<?> screen = mock(AbstractContainerScreen.class);
         doReturn(menu).when(screen).getMenu();
-        setClientScreen(client, screen);
-
-        QuickClearContainer clear = new QuickClearContainer();
-        setPending(clear, client, menu, targetPos);
-        Method process = QuickClearContainer.class.getDeclaredMethod("processPendingOpen", Minecraft.class);
-        process.setAccessible(true);
-        try (var minecraft = mockStatic(Minecraft.class)) {
-            minecraft.when(Minecraft::getInstance).thenReturn(client);
-            QuickContainerToolSync.onServerInventoryUpdate(menu.containerId);
-            process.invoke(clear, client);
-        }
+        syncClear(client, screen, targetPos);
 
         verify(gameMode, never()).handleContainerInput(anyInt(), anyInt(), anyInt(), any(), any());
         assertThat(menu.getSlot(0).getItem().is(Items.STONE)).isTrue();
-        assertThat(getField(clear, "pendingPos")).isNull();
     }
 
     private static void assertPendingClearRuns(
@@ -377,17 +343,7 @@ class QuickContainerSafetyTest {
         installClickHandler(menu, gameMode);
         AbstractContainerScreen<?> screen = mock(AbstractContainerScreen.class);
         doReturn(menu).when(screen).getMenu();
-        setClientScreen(client, screen);
-
-        QuickClearContainer clear = new QuickClearContainer();
-        setPending(clear, client, menu, targetPos);
-        Method process = QuickClearContainer.class.getDeclaredMethod("processPendingOpen", Minecraft.class);
-        process.setAccessible(true);
-        try (var minecraft = mockStatic(Minecraft.class)) {
-            minecraft.when(Minecraft::getInstance).thenReturn(client);
-            QuickContainerToolSync.onServerInventoryUpdate(menu.containerId);
-            process.invoke(clear, client);
-        }
+        syncClear(client, screen, targetPos);
 
         verify(gameMode, atLeastOnce()).handleContainerInput(
                 anyInt(),
@@ -397,7 +353,6 @@ class QuickContainerSafetyTest {
                 any()
         );
         assertThat(menu.getSlot(itemSlot).getItem().isEmpty()).isTrue();
-        assertThat(getField(clear, "pendingPos")).isNull();
     }
 
     @Test
@@ -1055,15 +1010,48 @@ class QuickContainerSafetyTest {
         slot.setChanged();
     }
 
-    private static void setPending(
-            QuickClearContainer clear,
-            Minecraft client,
-            AbstractContainerMenu menu,
-            BlockPos pos
-    ) throws Exception {
-        setField(client.player, "containerMenu", menu);
-        setField(clear, "pendingOpen", new QuickContainerToolSync.PendingOpen(client));
-        setField(clear, "pendingPos", pos);
+    @SuppressWarnings("unchecked")
+    private static void syncClear(Minecraft client, AbstractContainerScreen<?> screen, BlockPos pos) throws Exception {
+        var sync = QuickContainerToolSync.INSTANCE;
+        var mode = QuickCraftConfigs.ContainerToolMode.QUICK_CLEAR;
+        var tools = (java.util.Map<QuickCraftConfigs.ContainerToolMode, QuickContainerToolSync.Tool>) getField(sync, "tools");
+        var previous = tools.get(mode);
+        var previousSynced = getField(sync, "syncedMenu");
+        var menu = screen.getMenu();
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.NORTH, pos, false);
+        try (var minecraft = mockStatic(Minecraft.class);
+                var configs = mockStatic(QuickCraftConfigs.class);
+                var locks = mockStatic(QuickContainerLock.class)) {
+            minecraft.when(Minecraft::getInstance).thenReturn(client);
+            configs.when(QuickCraftConfigs::isContainerToolModeEnabled).thenReturn(true);
+            configs.when(QuickCraftConfigs::getContainerToolMode).thenReturn(mode);
+            locks.when(() -> QuickContainerLock.runForAction(
+                    eq(QuickSlotLockAction.CLEAR_CONTAINER), any(Runnable.class)
+            )).thenAnswer(call -> {
+                call.getArgument(1, Runnable.class).run();
+                return null;
+            });
+            new QuickClearContainer().onInitializeClient();
+            setClientScreen(client, null);
+            sync.rememberUse(client, hit);
+            setField(client.player, "containerMenu", menu);
+            setClientScreen(client, screen);
+            QuickContainerToolSync.onServerOpen(menu.containerId);
+            QuickContainerToolSync.onServerInventoryUpdate(menu.containerId + 1);
+            verify(client.player, never()).closeContainer();
+            QuickContainerToolSync.onServerInventoryUpdate(menu.containerId);
+            QuickContainerToolSync.onServerInventoryUpdate(menu.containerId);
+            assertThat(getField(sync, "opened")).isNull();
+        } finally {
+            if (previous == null) {
+                tools.remove(mode);
+            } else {
+                tools.put(mode, previous);
+            }
+            setField(sync, "syncedMenu", previousSynced);
+            ((java.util.Deque<?>) getField(sync, "uses")).clear();
+            setField(sync, "opened", null);
+        }
     }
 
     private static void stubFuelValuesIfPresent(ClientLevel level) throws Exception {

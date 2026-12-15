@@ -4,7 +4,6 @@ import com.yiyihehe.quickcraft.QuickContainerCopy;
 import com.yiyihehe.quickcraft.compat.QuickLargeBarrel;
 import com.yiyihehe.quickcraft.compat.voidwarehouse.QuickContainerWarehouseSupply;
 import com.yiyihehe.quickcraft.QuickClientScreenAccess;
-import com.yiyihehe.quickcraft.QuickCraftKeyBindings;
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
 import com.yiyihehe.quickcraft.render.QuickContainerFillStatus;
 import net.fabricmc.api.ClientModInitializer;
@@ -12,13 +11,11 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 
@@ -28,19 +25,15 @@ import java.util.concurrent.atomic.AtomicReference;
  * 按住填充热键时，根据当前投影中对应位置的容器内容填充实际容器。
  */
 public final class QuickLitematicaContainerAutofill implements ClientModInitializer {
-    private static final int OPEN_TIMEOUT_TICKS = 20;
     private static final Identifier QUICK_SHULKER_BUNDLE_PACKET = Identifier.fromNamespaceAndPath(
             "quickshulker",
             "quick_bundleheld_packet"
     );
     private static final AtomicReference<QuickLitematicaContainerAutofill> ACTIVE = new AtomicReference<>();
 
-    private boolean lastUseDown;
-    private BlockPos pendingContainerPos;
     private BlockHitResult pendingFillTarget;
     private QuickContainerFillStatus.Handle pendingFillStatus;
-    private int pendingTicks;
-    private AbstractContainerMenu pendingWarehouseMenu;
+    private AbstractContainerScreen<?> warehouseScreen;
 
     @Override
     public void onInitializeClient() {
@@ -53,89 +46,55 @@ public final class QuickLitematicaContainerAutofill implements ClientModInitiali
 
     public static void cancelPendingForContinuousFill(Minecraft client) {
         QuickLitematicaContainerAutofill active = ACTIVE.get();
-        if (active == null || active.pendingContainerPos == null) {
-            return;
+        if (active != null && active.warehouseScreen != null) {
+            active.cancelWarehouseFill(client, false);
         }
-        QuickContainerFillStatus.stop(client, active.pendingFillStatus, false);
-        active.pendingContainerPos = null;
-        active.pendingFillTarget = null;
-        active.pendingFillStatus = null;
-        active.pendingWarehouseMenu = null;
-        active.pendingTicks = 0;
+    }
+
+    private void cancelWarehouseFill(Minecraft client, boolean failed) {
+        QuickContainerFillStatus.stop(client, pendingFillStatus, failed);
+        pendingFillTarget = null;
+        pendingFillStatus = null;
+        warehouseScreen = null;
     }
 
     private void onClientTick(Minecraft client) {
-        if (!QuickCraftConfigs.isLitematicaContainerAutofillEnabled()) {
-            lastUseDown = false;
-            pendingContainerPos = null;
-            QuickContainerFillStatus.stop(client, pendingFillStatus, true);
-            pendingFillTarget = null;
-            pendingFillStatus = null;
-            pendingWarehouseMenu = null;
-            pendingTicks = 0;
+        if (warehouseScreen == null) {
             return;
         }
-
-        handleUseAttempt(client);
-        processPendingOpen(client);
-    }
-
-    private void handleUseAttempt(Minecraft client) {
-        if (client.player == null || client.level == null) {
-            lastUseDown = false;
+        if (!QuickCraftConfigs.isLitematicaContainerAutofillEnabled() || client.player == null
+                || QuickClientScreenAccess.currentScreen(client) != warehouseScreen || client.player.containerMenu != warehouseScreen.getMenu()) {
+            cancelWarehouseFill(client, true);
             return;
         }
-
-        boolean useDown = QuickCraftKeyBindings.isVanillaKeyDown(client, client.options.keyUse);
-        if (useDown && !lastUseDown && !QuickContainerCopy.shouldSuppressContinuousFillUseInput() && currentScreen(
-                client
-        ) == null) {
-            BlockHitResult hitResult = getLookedAtBlock(client);
-            boolean ordinaryTarget = hitResult != null && hasOrdinaryTemplate(client, hitResult);
-            if (hitResult != null && (ordinaryTarget ? QuickContainerCopy.requireContainerFillHotkey(client)
-                    : QuickContainerCopy.isContainerFillHotkeyDown(client) && hasLargeBarrelCandidate(
-                            client,
-                            hitResult
-                    ))) {
-                BlockPos pos = hitResult.getBlockPos();
-                pendingContainerPos = pos.immutable();
-                pendingFillTarget = hitResult;
-                pendingWarehouseMenu = null;
-                pendingTicks = 0;
-                pendingFillStatus = ordinaryTarget ? QuickContainerFillStatus.begin(client, hitResult) : null;
-            }
-        }
-        lastUseDown = useDown;
-    }
-
-    private void processPendingOpen(Minecraft client) {
-        if (pendingContainerPos == null) {
-            return;
-        }
-
-        pendingTicks++;
-        if (!(currentScreen(client) instanceof AbstractContainerScreen<?> screen)
-                || pendingWarehouseMenu != null && pendingWarehouseMenu != screen.getMenu()) {
-            if (pendingWarehouseMenu != null || pendingTicks > OPEN_TIMEOUT_TICKS) {
-                QuickContainerFillStatus.stop(client, pendingFillStatus, true);
-                pendingContainerPos = null;
-                pendingFillTarget = null;
-                pendingFillStatus = null;
-                pendingWarehouseMenu = null;
-                pendingTicks = 0;
-            }
-            return;
-        }
-
-        BlockPos pos = pendingContainerPos;
-        BlockHitResult target = pendingFillTarget;
-        QuickContainerFillStatus.Handle fillStatus = pendingFillStatus;
-        pendingContainerPos = null;
+        var target = pendingFillTarget;
+        var status = pendingFillStatus;
+        var screen = warehouseScreen;
         pendingFillTarget = null;
         pendingFillStatus = null;
-        pendingWarehouseMenu = null;
-        pendingTicks = 0;
+        warehouseScreen = null;
+        applySynced(client, screen, target, status);
+    }
 
+    public static void onInventoryReady(
+            Minecraft client,
+            AbstractContainerScreen<?> screen,
+            BlockHitResult target,
+            QuickContainerFillStatus.Handle status
+    ) {
+        var active = ACTIVE.get();
+        if (active != null) {
+            active.applySynced(client, screen, target, status);
+        }
+    }
+
+    private void applySynced(
+            Minecraft client,
+            AbstractContainerScreen<?> screen,
+            BlockHitResult target,
+            QuickContainerFillStatus.Handle fillStatus
+    ) {
+        BlockPos pos = target.getBlockPos();
         AbstractContainerMenu handler = screen.getMenu();
         QuickContainerCopy.PublicContainerType targetType = QuickContainerCopy.getPublicContainerType(client, target);
         boolean barrelTarget = targetType == QuickContainerCopy.PublicContainerType.BARREL;
@@ -175,11 +134,9 @@ public final class QuickLitematicaContainerAutofill implements ClientModInitiali
                 snapshot.slotTemplates()
         ) == QuickContainerWarehouseSupply.Result.WAIT) {
             // 仓库到货是异步的：保留这次待处理状态，下一 tick 再按同样的模板填充。
-            pendingContainerPos = pos;
+            warehouseScreen = screen;
             pendingFillTarget = target;
             pendingFillStatus = fillStatus;
-            pendingWarehouseMenu = handler;
-            pendingTicks = 0;
             return;
         }
 
@@ -194,18 +151,11 @@ public final class QuickLitematicaContainerAutofill implements ClientModInitiali
         closeCurrentScreen(client);
     }
 
-    private BlockHitResult getLookedAtBlock(Minecraft client) {
-        HitResult hitResult = client.hitResult;
-        if (!(hitResult instanceof BlockHitResult blockHitResult) || blockHitResult.getType() != HitResult.Type.BLOCK) {
-            return null;
-        }
-
-        return blockHitResult;
-    }
-
-    private boolean shouldHandleTarget(Minecraft client, BlockHitResult hitResult) {
-        return hasOrdinaryTemplate(client, hitResult) || (QuickContainerCopy.isContainerFillHotkeyDown(client)
-                && hasLargeBarrelCandidate(client, hitResult));
+    public static boolean shouldHandleTarget(Minecraft client, BlockHitResult hit) {
+        var active = ACTIVE.get();
+        return active != null && QuickCraftConfigs.isLitematicaContainerAutofillEnabled()
+                && (active.hasOrdinaryTemplate(client, hit)
+                        || QuickContainerCopy.isContainerFillHotkeyDown(client) && active.hasLargeBarrelCandidate(client, hit));
     }
 
     private boolean hasOrdinaryTemplate(Minecraft client, BlockHitResult hitResult) {
@@ -274,20 +224,5 @@ public final class QuickLitematicaContainerAutofill implements ClientModInitiali
         if (client.player != null) {
             client.player.sendOverlayMessage(message);
         }
-    }
-
-    public static boolean shouldHandleCurrentTarget(Minecraft client) {
-        if (!QuickCraftConfigs.isLitematicaContainerAutofillEnabled() || client == null || client.player == null
-                || client.level == null || currentScreen(client) != null) {
-            return false;
-        }
-
-        QuickLitematicaContainerAutofill autofill = new QuickLitematicaContainerAutofill();
-        BlockHitResult hitResult = autofill.getLookedAtBlock(client);
-        return hitResult != null && autofill.shouldHandleTarget(client, hitResult);
-    }
-
-    private static Screen currentScreen(Minecraft client) {
-        return QuickClientScreenAccess.currentScreen(client);
     }
 }

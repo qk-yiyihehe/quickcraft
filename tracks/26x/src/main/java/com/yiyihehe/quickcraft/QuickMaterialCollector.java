@@ -149,7 +149,7 @@ public final class QuickMaterialCollector implements ClientModInitializer {
         var player = client.player;
         var interactionManager = client.gameMode;
         if (player == null || client.level == null || interactionManager == null
-                || !(client.hitResult instanceof BlockHitResult hitResult) || !isLookingAtSupportedBlock(client)) {
+                || !(client.hitResult instanceof BlockHitResult hitResult) || !isSupportedBlock(client, hitResult)) {
             return;
         }
 
@@ -161,7 +161,8 @@ public final class QuickMaterialCollector implements ClientModInitializer {
 
         AbstractContainerMenu openHandler = getOpenHandledContainer(client);
         if (openHandler != null) {
-            if (!isSupportedHandler(openHandler) || !openHandler.getCarried().isEmpty()) {
+            if (!QuickContainerToolSync.hasSyncedContents(openHandler)
+                    || !isSupportedHandler(openHandler) || !openHandler.getCarried().isEmpty()) {
                 return;
             }
             activeTask = returning ? resumePendingReturn()
@@ -206,7 +207,7 @@ public final class QuickMaterialCollector implements ClientModInitializer {
 
     private void waitForTarget(Minecraft client) {
         AbstractContainerMenu handler = getOpenHandledContainer(client);
-        if (handler != null) {
+        if (handler != null && QuickContainerToolSync.hasSyncedContents(handler)) {
             if (!isSupportedHandler(handler)) {
                 stopTask(client, true);
                 return;
@@ -401,7 +402,8 @@ public final class QuickMaterialCollector implements ClientModInitializer {
 
     private void waitForSourceShulker(Minecraft client) {
         AbstractContainerMenu handler = getOpenHandledContainer(client);
-        if (handler instanceof ShulkerBoxMenu && handler.containerId != activeTask.previousSyncId) {
+        if (handler instanceof ShulkerBoxMenu && handler.containerId != activeTask.previousSyncId
+                && QuickContainerToolSync.hasSyncedContents(handler)) {
             activeTask.stage = CollectionStage.EXTRACT_SHULKER;
             activeTask.ticks = 0;
             return;
@@ -457,7 +459,7 @@ public final class QuickMaterialCollector implements ClientModInitializer {
 
     private void waitForReopenedTarget(Minecraft client) {
         AbstractContainerMenu handler = getOpenHandledContainer(client);
-        if (handler != null) {
+        if (handler != null && QuickContainerToolSync.hasSyncedContents(handler)) {
             if (!isSupportedHandler(handler)) {
                 stopTask(client, true);
                 return;
@@ -763,26 +765,19 @@ public final class QuickMaterialCollector implements ClientModInitializer {
         return activeTask != null || suppressUseUntilRelease;
     }
 
-    public static boolean shouldHandleCurrentTarget(Minecraft client) {
+    static boolean shouldHandleTarget(Minecraft client, BlockHitResult hit) {
         if (!QuickCraftConfigs.isAutoCollectMaterialsEnabled() || client == null || client.player == null
                 || client.level == null) {
             return false;
         }
 
         QuickMaterialCollector collector = new QuickMaterialCollector();
-        return collector.isLookingAtSupportedBlock(client) && (collector.hasVisibleMaterialLists(client.player)
+        return collector.isSupportedBlock(client, hit) && (collector.hasVisibleMaterialLists(client.player)
                 || (pendingReturn != null && client.level == pendingReturn.world
-                        && client.hitResult instanceof BlockHitResult hit && hit.getBlockPos().equals(
-                                pendingReturn.target
-                        )));
+                        && hit.getBlockPos().equals(pendingReturn.target)));
     }
 
-    private boolean isLookingAtSupportedBlock(Minecraft client) {
-        HitResult hitResult = client.hitResult;
-        if (!(hitResult instanceof BlockHitResult blockHitResult) || client.level == null) {
-            return false;
-        }
-
+    private boolean isSupportedBlock(Minecraft client, BlockHitResult blockHitResult) {
         Block block = client.level.getBlockState(blockHitResult.getBlockPos()).getBlock();
         return block instanceof ChestBlock || block instanceof BarrelBlock || block instanceof EnderChestBlock
                 || block instanceof ShulkerBoxBlock;

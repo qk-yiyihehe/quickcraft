@@ -46,10 +46,22 @@ public final class QuickStashShulkerTransfer {
     }
 
     static boolean start(AbstractContainerScreen<?> screen, int inventorySlot, boolean closeAfter) {
-        return QuickContainerLock.callForAction(QuickSlotLockAction.SHULKER_STASH, () -> startWithSlotPolicy(screen, inventorySlot, closeAfter));
+        return start(screen, inventorySlot, closeAfter, Minecraft.getInstance().hitResult);
     }
 
-    private static boolean startWithSlotPolicy(AbstractContainerScreen<?> screen, int inventorySlot, boolean closeAfter) {
+    static boolean start(AbstractContainerScreen<?> screen, int inventorySlot, boolean closeAfter, HitResult hit) {
+        return QuickContainerLock.callForAction(
+                QuickSlotLockAction.SHULKER_STASH,
+                () -> startWithSlotPolicy(screen, inventorySlot, closeAfter, hit)
+        );
+    }
+
+    private static boolean startWithSlotPolicy(
+            AbstractContainerScreen<?> screen,
+            int inventorySlot,
+            boolean closeAfter,
+            HitResult hit
+    ) {
         if (session != null) {
             return true;
         }
@@ -66,7 +78,6 @@ public final class QuickStashShulkerTransfer {
         if (QuickContainerLock.isCurrentScreenLocked(screen)) {
             return true;
         }
-        HitResult hit = client.hitResult;
         if (inventorySlot < 0 && !(hit instanceof BlockHitResult) && !(hit instanceof EntityHitResult)) {
             return false;
         }

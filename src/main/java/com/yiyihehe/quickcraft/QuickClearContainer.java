@@ -1,25 +1,13 @@
 package com.yiyihehe.quickcraft;
 
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
-import com.yiyihehe.quickcraft.litematica.QuickLitematicaContainerAutofill;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.minecraft.block.ChestBlock;
-import net.minecraft.block.EnderChestBlock;
-import net.minecraft.block.entity.BlockEntity;
-import net.minecraft.block.enums.ChestType;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.world.ClientWorld;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.inventory.Inventory;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.screen.slot.Slot;
 import net.minecraft.screen.slot.SlotActionType;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.World;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -32,146 +20,12 @@ import java.util.List;
  * - 完成后自动关闭界面
  */
 public final class QuickClearContainer implements ClientModInitializer {
-    private static final int ENDER_CHEST_SLOT_COUNT = 27;
-
-    private static boolean lastUseDown;
-    private static QuickContainerToolSync.PendingOpen pendingOpen;
-    private static BlockPos pendingPos;
-
     @Override
     public void onInitializeClient() {
-        ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
-    }
-
-    private void onClientTick(MinecraftClient client) {
-        if (!QuickCraftConfigs.isQuickClearContainerEnabled()) {
-            clearPending();
-        }
-
-        handleUseAttempt(client);
-        processPendingOpen(client);
-    }
-
-    private void handleUseAttempt(MinecraftClient client) {
-        if (!QuickCraftConfigs.isQuickClearContainerEnabled() || client.player == null || client.world == null) {
-            lastUseDown = false;
-            return;
-        }
-
-        boolean useDown = QuickCraftKeyBindings.isVanillaKeyDown(client, client.options.useKey);
-        if (useDown
-                && !lastUseDown
-                && pendingOpen == null
-                && client.currentScreen == null
-                && !QuickMaterialCollector.shouldHandleCurrentTarget(client)
-                && !QuickLitematicaContainerAutofill.shouldHandleCurrentTarget(client)
-                && client.crosshairTarget instanceof BlockHitResult blockHitResult
-                && isLookingAtSupportedContainer(client)) {
-            pendingOpen = new QuickContainerToolSync.PendingOpen(client);
-            pendingPos = blockHitResult.getBlockPos().toImmutable();
-        }
-
-        lastUseDown = useDown;
-    }
-
-    private void processPendingOpen(MinecraftClient client) {
-        if (pendingOpen == null) {
-            return;
-        }
-        if (!pendingOpen.tick(client)) {
-            clearPending();
-            return;
-        }
-        if (!pendingTargetStillValid(client)) {
-            clearPending();
-            return;
-        }
-        if (!(client.currentScreen instanceof HandledScreen<?> screen)) {
-            return;
-        }
-        if (!isConfirmedTargetScreen(client, screen)) {
-            clearPending();
-            return;
-        }
-        if (!pendingOpen.inventoryReady(screen)) {
-            return;
-        }
-
-        clearPending();
-        clearContainer(screen);
-        closeCurrentScreen(client);
-    }
-
-    private boolean pendingTargetStillValid(MinecraftClient client) {
-        var world = client.world;
-        var pos = pendingPos;
-        if (world == null || pos == null) {
-            return false;
-        }
-        return world.getBlockEntity(pos) != null && !world.getBlockState(pos).isAir();
-    }
-
-    private boolean isConfirmedTargetScreen(MinecraftClient client, HandledScreen<?> screen) {
-        var player = client.player;
-        var world = client.world;
-        var pos = pendingPos;
-        if (player == null || world == null || pos == null) {
-            return false;
-        }
-        // 客户端菜单由 ScreenHandlerType 工厂新建独立 SimpleInventory，不与世界方块实体共享对象；
-        // 这里只能按“开屏源自对 pendingPos 的实际交互”和“菜单容量与目标容器一致”做关联。
-        if (!(client.crosshairTarget instanceof BlockHitResult hit) || !hit.getBlockPos().equals(pos)) {
-            return false;
-        }
-
-        ScreenHandler handler = screen.getScreenHandler();
-        if (handler == player.playerScreenHandler) {
-            return false;
-        }
-        int targetSlotCount = targetContainerSlotCount(world, pos);
-        return targetSlotCount >= 0 && targetSlotCount == countContainerSlots(handler);
-    }
-
-    private int targetContainerSlotCount(ClientWorld world, BlockPos pos) {
-        var state = world.getBlockState(pos);
-        BlockEntity blockEntity = world.getBlockEntity(pos);
-        if (blockEntity instanceof Inventory inventory) {
-            if (state.getBlock() instanceof ChestBlock && state.get(ChestBlock.CHEST_TYPE) != ChestType.SINGLE) {
-                // 双箱菜单两半合计 54 格；客户端半侧方块实体自身仍是 27 格。
-                return inventory.size() * 2;
-            }
-            return inventory.size();
-        }
-        return state.getBlock() instanceof EnderChestBlock ? ENDER_CHEST_SLOT_COUNT : -1;
-    }
-
-    private int countContainerSlots(ScreenHandler handler) {
-        int count = 0;
-        for (Slot slot : handler.slots) {
-            if (slot.x >= 0 && slot.y >= 0 && !isPlayerStorageSlot(slot)) {
-                count++;
-            }
-        }
-        return count;
-    }
-
-    private void clearPending() {
-        pendingOpen = null;
-        pendingPos = null;
-    }
-
-    private boolean isLookingAtSupportedContainer(MinecraftClient client) {
-        HitResult hitResult = client.crosshairTarget;
-        if (!(hitResult instanceof BlockHitResult blockHitResult) || client.world == null) {
-            return false;
-        }
-
-        BlockEntity blockEntity = client.world.getBlockEntity(blockHitResult.getBlockPos());
-        if (blockEntity instanceof Inventory) {
+        QuickContainerToolSync.INSTANCE.register(QuickCraftConfigs.ContainerToolMode.QUICK_CLEAR, (screen, hit, status) -> {
+            clearContainer(screen);
             return true;
-        }
-
-        return client.world.getBlockState(blockHitResult.getBlockPos()).getBlock() instanceof EnderChestBlock;
+        });
     }
 
     void clearContainer(HandledScreen<?> screen) {
@@ -225,11 +79,5 @@ public final class QuickClearContainer implements ClientModInitializer {
 
     private boolean isVisibleSlot(Slot slot) {
         return slot.isEnabled() && slot.x >= 0 && slot.y >= 0;
-    }
-
-    private void closeCurrentScreen(MinecraftClient client) {
-        if (client.player != null) {
-            client.player.closeHandledScreen();
-        }
     }
 }

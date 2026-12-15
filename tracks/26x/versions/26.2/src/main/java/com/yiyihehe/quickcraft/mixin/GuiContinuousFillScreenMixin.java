@@ -2,6 +2,7 @@ package com.yiyihehe.quickcraft.mixin;
 
 import com.yiyihehe.quickcraft.QuickContainerCopy;
 import com.yiyihehe.quickcraft.QuickMaterialCollector;
+import com.yiyihehe.quickcraft.QuickTweakerooHoldUse;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
@@ -17,9 +18,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class GuiContinuousFillScreenMixin {
     @Inject(method = "setScreen", at = @At("HEAD"), cancellable = true)
     private void quickcraft$suppressBackgroundHandledScreen(Screen screen, CallbackInfo ci) {
-        if (screen instanceof AbstractContainerScreen<?> containerScreen && (QuickContainerCopy
-                .shouldSuppressBackgroundHandledScreenOpen(containerScreen.getMenu()) || QuickMaterialCollector
-                        .shouldSuppressBackgroundHandledScreenOpen())) {
+        if (screen instanceof AbstractContainerScreen<?> containerScreen
+                && (QuickTweakerooHoldUse.INSTANCE.interceptScreen(containerScreen)
+                        || QuickContainerCopy.shouldSuppressBackgroundHandledScreenOpen(containerScreen.getMenu())
+                        || QuickMaterialCollector.shouldSuppressBackgroundHandledScreenOpen())) {
             ci.cancel();
         }
     }

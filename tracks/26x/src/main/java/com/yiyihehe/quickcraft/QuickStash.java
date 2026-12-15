@@ -1,14 +1,8 @@
 package com.yiyihehe.quickcraft;
 
 import com.yiyihehe.quickcraft.config.QuickCraftConfigs;
-import com.yiyihehe.quickcraft.litematica.QuickLitematicaContainerAutofill;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.BarrelBlock;
-import net.minecraft.world.level.block.ChestBlock;
-import net.minecraft.world.level.block.EnderChestBlock;
-import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.item.ItemStack;
@@ -16,9 +10,6 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ShulkerBoxMenu;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.inventory.ContainerInput;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -32,87 +23,21 @@ import java.util.List;
  */
 public final class QuickStash implements ClientModInitializer {
 
-    private static boolean lastUseDown;
-    private static QuickContainerToolSync.PendingOpen pendingOpen;
-
     @Override
     public void onInitializeClient() {
-        ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
-    }
-
-    private void onClientTick(Minecraft client) {
-        QuickContainerLock.runForAction(QuickSlotLockAction.STASH, () -> onClientTickWithSlotPolicy(client));
-    }
-
-    private void onClientTickWithSlotPolicy(Minecraft client) {
-        QuickInventoryShulkerTools.onClientTick(client);
-        QuickStashShulkerTransfer.onClientTick(client);
-        if (QuickStashShulkerTransfer.isRunning()) {
-            return;
-        }
-        if (!QuickCraftConfigs.isQuickStashEnabled()) {
-            pendingOpen = null;
-        }
-
-        handleUseAttempt(client);
-        processPendingOpen(client);
-    }
-
-    private void handleUseAttempt(Minecraft client) {
-        if (!QuickCraftConfigs.isQuickStashEnabled() || client.player == null || client.level == null) {
-            lastUseDown = false;
-            return;
-        }
-
-        boolean useDown = QuickCraftKeyBindings.isVanillaKeyDown(client, client.options.keyUse);
-        if (useDown
-                && !lastUseDown
-                && pendingOpen == null
-                && QuickClientScreenAccess.currentScreen(client) == null
-                && !QuickMaterialCollector.shouldHandleCurrentTarget(client)
-                && !QuickLitematicaContainerAutofill.shouldHandleCurrentTarget(client)
-                && isLookingAtSupportedBlock(client)) {
-            pendingOpen = new QuickContainerToolSync.PendingOpen(client);
-        }
-
-        lastUseDown = useDown;
-    }
-
-    private void processPendingOpen(Minecraft client) {
-        if (pendingOpen == null) {
-            return;
-        }
-        if (!pendingOpen.tick(client)) {
-            pendingOpen = null;
-            return;
-        }
-        if (!(QuickClientScreenAccess.currentScreen(client) instanceof AbstractContainerScreen<?> screen)) {
-            return;
-        }
-        if (!isSupportedHandler(screen.getMenu())) {
-            pendingOpen = null;
-            return;
-        }
-        if (!pendingOpen.inventoryReady(screen)) {
-            return;
-        }
-
-        pendingOpen = null;
-        if (!QuickStashShulkerTransfer.start(screen, -1, true)) {
+        ClientTickEvents.START_CLIENT_TICK.register(QuickTweakerooHoldUse.INSTANCE::tick);
+        ClientTickEvents.START_CLIENT_TICK.register(QuickContainerToolSync.INSTANCE::tick);
+        ClientTickEvents.END_CLIENT_TICK.register(client -> QuickContainerLock.runForAction(QuickSlotLockAction.STASH, () -> {
+            QuickInventoryShulkerTools.onClientTick(client);
+            QuickStashShulkerTransfer.onClientTick(client);
+        }));
+        QuickContainerToolSync.INSTANCE.register(QuickCraftConfigs.ContainerToolMode.QUICK_STASH, (screen, hit, status) -> {
+            if (!isSupportedHandler(screen.getMenu()) || QuickStashShulkerTransfer.start(screen, -1, true, hit)) {
+                return false;
+            }
             stashMatchingPlayerItems(screen);
-            closeCurrentScreen(client);
-        }
-    }
-
-    private boolean isLookingAtSupportedBlock(Minecraft client) {
-        HitResult hitResult = client.hitResult;
-        if (!(hitResult instanceof BlockHitResult blockHitResult) || client.level == null) {
-            return false;
-        }
-
-        Block block = client.level.getBlockState(blockHitResult.getBlockPos()).getBlock();
-        return block instanceof ChestBlock || block instanceof BarrelBlock || block instanceof EnderChestBlock
-                || block instanceof ShulkerBoxBlock;
+            return true;
+        });
     }
 
     private boolean isSupportedHandler(AbstractContainerMenu handler) {
@@ -263,11 +188,5 @@ public final class QuickStash implements ClientModInitializer {
 
     private boolean isVisibleSlot(Slot slot) {
         return slot.isActive() && slot.x >= 0 && slot.y >= 0;
-    }
-
-    private void closeCurrentScreen(Minecraft client) {
-        if (client.player != null) {
-            client.player.closeContainer();
-        }
     }
 }

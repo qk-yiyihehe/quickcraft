@@ -1,6 +1,8 @@
 package com.yiyihehe.quickcraft.mixin;
 
 import com.yiyihehe.quickcraft.QuickContainerCopy;
+import com.yiyihehe.quickcraft.QuickContainerToolSync;
+import com.yiyihehe.quickcraft.QuickTweakerooHoldUse;
 import com.yiyihehe.quickcraft.litematica.QuickLitematicaContainerVerifier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -43,6 +45,20 @@ public class LitematicaClientPlayerInteractionManagerMixin {
         quickcraft$clearPendingContainerUsesStatic();
     }
 
+    @Inject(method = "interact", at = @At("RETURN"))
+    private void quickcraft$rememberHopperMinecart(
+            Player player,
+            Entity entity,
+            EntityHitResult hitResult,
+            InteractionHand hand,
+            CallbackInfoReturnable<InteractionResult> cir
+    ) {
+        var result = cir.getReturnValue();
+        if (entity instanceof net.minecraft.world.entity.vehicle.minecart.MinecartHopper && result != null && result.consumesAction()) {
+            QuickContainerToolSync.INSTANCE.rememberUse(Minecraft.getInstance(), hitResult);
+        }
+    }
+
     private static void quickcraft$clearPendingContainerUsesStatic() {
         QuickLitematicaContainerVerifier.clearPendingContainerUses();
     }
@@ -57,6 +73,8 @@ public class LitematicaClientPlayerInteractionManagerMixin {
         InteractionResult result = cir.getReturnValue();
 
         if (result != null && result.consumesAction()) {
+            QuickContainerToolSync.INSTANCE.rememberUse(Minecraft.getInstance(), hitResult);
+            QuickTweakerooHoldUse.INSTANCE.rememberUse(Minecraft.getInstance(), hitResult);
             com.yiyihehe.quickcraft.litematica.QuickLitematicaContainerFillState.rememberContainerUse(
                     Minecraft.getInstance(),
                     hitResult

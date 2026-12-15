@@ -104,7 +104,19 @@ public final class QuickInventoryShulkerTools {
         if (sourceScreen == null) {
             return;
         }
-        if (++pendingTicks > OPEN_TIMEOUT_TICKS || client.player != sourcePlayer || client.world != sourceWorld) {
+        if (++pendingTicks > OPEN_TIMEOUT_TICKS) {
+            clearPending();
+            return;
+        }
+        checkScreen(client, false);
+    }
+
+    static void onInventoryReady(MinecraftClient client) {
+        checkScreen(client, true);
+    }
+
+    private static void checkScreen(MinecraftClient client, boolean synced) {
+        if (client.player != sourcePlayer || client.world != sourceWorld) {
             clearPending();
             return;
         }
@@ -125,7 +137,7 @@ public final class QuickInventoryShulkerTools {
             openedScreen = screen;
             pendingTicks = 0;
         }
-        if (!QuickContainerToolSync.hasSyncedContents(screen.getScreenHandler())) {
+        if (!synced) {
             return;
         }
         if (QuickCraftConfigs.getContainerToolMode() != pendingMode || !isEnabled(pendingMode)) {
